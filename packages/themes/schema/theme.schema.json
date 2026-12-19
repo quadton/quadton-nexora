@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quadton.example/schemas/nexora-theme-1.0.json",
+  "title": "Nexora Theme Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "version", "author", "compatibility", "preview", "tokens"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,47}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-.][0-9A-Za-z.-]+)?$" },
+    "author": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "description": { "type": "string", "maxLength": 280 },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minAppVersion", "colorMode"],
+      "properties": {
+        "minAppVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "colorMode": { "enum": ["dark", "light"] }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["background", "surface", "accent", "text"],
+      "properties": {
+        "background": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "surface": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "accent": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "text": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 80,
+      "propertyNames": { "pattern": "^--nx-[a-z0-9-]+$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 }
+    }
+  }
+}

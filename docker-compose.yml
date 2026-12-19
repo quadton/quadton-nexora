@@ -1,0 +1,43 @@
+# Local production-style stack for the cloud API.
+# Provided in the repository; not started or verified in the development container.
+# Usage:
+#   export NEXORA_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+#   export POSTGRES_PASSWORD="change-me"
+#   docker compose up --build
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nexora
+      POSTGRES_USER: nexora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - nexora-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexora -d nexora"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # Not published to the host; only the API container can reach PostgreSQL.
+
+  api:
+    build:
+      context: ./services/cloud
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NEXORA_ENVIRONMENT: production
+      NEXORA_DATABASE_URL: postgresql+psycopg://nexora:${POSTGRES_PASSWORD}@db:5432/nexora
+      NEXORA_JWT_SECRET: ${NEXORA_JWT_SECRET:?set NEXORA_JWT_SECRET to at least 32 characters}
+      NEXORA_ACCESS_TOKEN_MINUTES: "15"
+      NEXORA_REFRESH_TOKEN_DAYS: "30"
+      NEXORA_CORS_ORIGINS: "[]"
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  nexora-postgres:

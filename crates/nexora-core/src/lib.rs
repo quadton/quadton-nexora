@@ -1,0 +1,175 @@
+//! Nexora core: the local-first engine behind the desktop app.
+//!
+//! Deep modules live behind small interfaces:
+//! - [`library::Library`] unifies identities, verified ownership, installations, and organization.
+//! - [`launcher::Launcher`] selects an installation/profile and launches without a shell.
+//! - [`monitor::SessionTracker`] + [`playtime::PlaytimeService`] record detected playtime.
+//! - [`sync::SyncEngine`] pushes a transactional outbox and pulls incremental records.
+//! - [`themes::ThemeService`] validates and stores CSS-variable themes.
+//! - [`extensions::ExtensionService`] runs capability-gated WebAssembly in Wasmtime.
+
+pub mod adapters;
+pub mod auth;
+pub mod backlog;
+pub mod db;
+pub mod error;
+pub mod extensions;
+pub mod http;
+pub mod launcher;
+pub mod library;
+pub mod models;
+pub mod monitor;
+pub mod playtime;
+pub mod sync;
+pub mod themes;
+pub mod token_store;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+
+use crate::adapters::{AdapterRegistry, DiscoveryContext, OwnershipCredentials};
+use crate::backlog::BacklogService;
+use crate::db::Database;
+use crate::error::Result;
+use crate::extensions::ExtensionService;
+use crate::launcher::Launcher;
+use crate::library::{ImportSummary, Library};
+use crate::models::{rfc3339, OwnershipReport, Platform, ScanReport};
+use crate::playtime::PlaytimeService;
+use crate::themes::ThemeService;
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Application service facade used by the Tauri shell. It wires modules together but keeps
+/// their interfaces available independently for tests and future callers.
+#[derive(Clone)]
+pub struct NexoraCore {
+    pub db: Database,
+    pub library: Library,
+    pub backlog: BacklogService,
+    pub launcher: Launcher,
+    pub playtime: PlaytimeService,
+    pub themes: ThemeService,
+    pub extensions: ExtensionService,
+    pub adapters: Arc<AdapterRegistry>,
+    pub discovery: DiscoveryContext,
+}
+
+impl NexoraCore {
+    pub fn open(data_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(data_dir)?;
+        let db = Database::open(data_dir.join("nexora.sqlite3"))?;
+        Self::from_parts(db, DiscoveryContext::from_env())
+    }
+
+    pub fn in_memory(discovery: DiscoveryContext) -> Result<Self> {
+        Self::from_parts(Database::open_in_memory()?, discovery)
+    }
+
+    fn from_parts(db: Database, discovery: DiscoveryContext) -> Result<Self> {
+        let now = Utc::now();
+        let themes = ThemeService::new(db.clone());
+        themes.install_builtins(now)?;
+        let playtime = PlaytimeService::new(db.clone());
+        // Crashed sessions cannot have a trustworthy end time; preserve them without crediting time.
+        playtime.recover_interrupted_sessions(now)?;
+        Ok(Self {
+            library: Library::new(db.clone()),
+            backlog: BacklogService::new(db.clone()),
+            launcher: Launcher::new(db.clone()),
+            extensions: ExtensionService::new(db.clone()),
+            themes,
+            playtime,
+            adapters: Arc::new(AdapterRegistry::production()?),
+            db,
+            discovery,
+        })
+    }
+
+    pub fn scan_platform(&self, platform: Platform, now: DateTime<Utc>) -> Result<ScanReport> {
+        let adapter = self.adapters.get(platform)?;
+        let discovered = adapter.scan_local(&self.discovery)?;
+        let installations = discovered.iter().filter(|g| g.installation.is_some()).count();
+        let summary: ImportSummary = self.library.import_discovery(&discovered, now)?;
+        self.db.record_activity(
+            "platform_scanned",
+            &serde_json::json!({
+                "platform": platform.as_str(),
+                "discovered": discovered.len(),
+                "created": summary.games_created,
+                "linked": summary.games_linked,
+            }),
+        )?;
+        Ok(ScanReport {
+            platform,
+            discovered: discovered.len(),
+            installations,
+            scanned_roots: self.discovery.extra_roots.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+            warnings: Vec::new(),
+        })
+    }
+
+    /// Verifies ownership through the adapter's official API. Credentials are used for this call
+    /// only and never stored in SQLite, logs, sync payloads, or activity events.
+    pub fn sync_platform_ownership(
+        &self,
+        platform: Platform,
+        credentials: &OwnershipCredentials,
+        display_name: &str,
+        now: DateTime<Utc>,
+    ) -> Result<OwnershipReport> {
+        let adapter = self.adapters.get(platform)?;
+        let owned = adapter.fetch_owned(credentials)?;
+        let method = match platform {
+            Platform::Steam => "steam_web_api_get_owned_games",
+            _ => "official_api",
+        };
+        let (_, newly_linked) = self.library.apply_verified_ownership(
+            platform,
+            &credentials.account_id,
+            display_name,
+            method,
+            &owned,
+            now,
+        )?;
+        Ok(OwnershipReport { platform, verified_owned: owned.len(), newly_linked })
+    }
+}
+
+pub fn now_rfc3339() -> String {
+    rfc3339(Utc::now())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    #[test]
+    fn core_bootstrap_seeds_themes_and_recovers_crashed_sessions() {
+        let core = NexoraCore::in_memory(DiscoveryContext {
+            home_dir: PathBuf::from("/nonexistent"),
+            env: BTreeMap::new(),
+            extra_roots: vec![],
+        })
+        .unwrap();
+        assert_eq!(core.themes.active_theme().unwrap().id, "nexora-obsidian");
+        assert_eq!(core.adapters.descriptors().len(), 8);
+        assert!(core.playtime.active_game_ids().unwrap().is_empty());
+    }
+
+    #[test]
+    fn planned_platform_scan_returns_clear_unsupported_error() {
+        let core = NexoraCore::in_memory(DiscoveryContext {
+            home_dir: PathBuf::from("/nonexistent"),
+            env: BTreeMap::new(),
+            extra_roots: vec![],
+        })
+        .unwrap();
+        let err = core.scan_platform(Platform::Ea, Utc::now()).unwrap_err();
+        assert!(matches!(err, crate::error::NexoraError::Unsupported(_)));
+    }
+}

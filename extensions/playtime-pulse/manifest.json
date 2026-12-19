@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "id": "playtime-pulse",
+  "name": "Playtime Pulse",
+  "version": "1.0.0",
+  "kind": "ui",
+  "author": "Quadton Labs",
+  "description": "A compact dashboard widget that reports whether your library is available. Runs in the Nexora WebAssembly sandbox and reads only the library count; it has no filesystem or network access.",
+  "apiVersion": "1",
+  "entrypoint": "extension.wasm",
+  "permissions": ["library.read"],
+  "limits": { "fuel": 500000, "memoryMb": 8 },
+  "homepage": "https://example.invalid/nexora/playtime-pulse"
+}
