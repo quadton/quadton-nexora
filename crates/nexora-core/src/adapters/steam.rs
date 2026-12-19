@@ -45,6 +45,9 @@ impl SteamAdapter {
         if let Some(program_files) = ctx.env.get("ProgramFiles(x86)") {
             candidates.push(PathBuf::from(program_files).join("Steam"));
         }
+        if let Some(program_files) = ctx.env.get("ProgramFiles") {
+            candidates.push(PathBuf::from(program_files).join("Steam"));
+        }
         let mut seen = BTreeSet::new();
         candidates
             .into_iter()

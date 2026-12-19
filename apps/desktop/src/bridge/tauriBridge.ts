@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  ActiveSession,
   AppearanceSettings,
   AppSnapshot,
   BacklogStatus,
@@ -39,6 +40,10 @@ export class TauriBridge {
 
   bootstrap(): Promise<AppSnapshot> {
     return this.call("get_bootstrap");
+  }
+
+  getActiveSession(): Promise<ActiveSession | null> {
+    return this.call("get_active_session");
   }
 
   getGameDetail(gameId: string): Promise<GameDetail> {

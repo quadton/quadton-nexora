@@ -7,7 +7,8 @@
 - Access and refresh tokens are stored through the operating system credential store (`keyring`; per-OS features in `nexora-core`). Linux uses the native Secret Service backend; availability depends on a running keyring provider. SQLite never stores tokens.
 - No shell execution. Direct executables are started with `Command::new(program).args(args).current_dir(...)`. Launch arguments are limits-checked (≤ 64 args, ≤ 2048 bytes each, no NUL). Platform launch URIs are restricted to `steam:`, `com.epicgames.cloud:`, and `goggalaxy:` schemes by core validation.
 - No scraping, DRM bypass, or credential collection for other platforms. Steam is the only platform with an official ownership verification path in this build, using a user-supplied Web API key for that call only.
-- Tauri IPC is intended to be an explicit allow-list of commands through `TauriBridge`. No arbitrary command, filesystem, or network command should be exposed to the webview. **The shell that enforces this is not implemented yet.**
+- Tauri IPC is an explicit allow-list of 30 commands through `TauriBridge` and `tauri::generate_handler!`. No arbitrary command, filesystem, or network command is exposed to the webview. The `main` window receives only `core:default`, and the production CSP restricts scripts to self and connections to Tauri IPC. **The shell has not yet been compiled or tested on Windows.**
+- Steam Web API keys are optional and supplied by the user for the official `GetOwnedGames` endpoint. In the desktop shell, the key is saved in Windows Credential Manager (`com.quadton.nexora` / `steam-web-api`) only after a successful API check. It is never written to SQLite, logs, sync payloads, or activity events, and no Steam password is ever requested.
 
 ## Cloud protections
 
@@ -29,7 +30,7 @@
 
 ## Reporting and known risks
 
-- Native Tauri shell, packaging, updater, and code signing are not implemented. Do not ship a desktop build until those are complete and reviewed.
+- Native packaging output, code signing, and auto-updater are not configured or verified. The Tauri shell source and configs exist, but no Windows build was produced in this workspace; build and test on Windows before shipping.
 - Cloud live deployment with PostgreSQL and TLS was not exercised here. Validate migrations, cookie-free token storage, and reverse-proxy headers before production use.
 - Object storage for future artwork/backups has no design or encryption at rest yet; add it with per-user access control and short-lived signed URLs.
 - Local SQLite is not encrypted. If local database confidentiality is required, use OS full-disk encryption or add SQLCipher with an OS-keyring-held key.

@@ -20,7 +20,6 @@ pub struct ReqwestHttp {
 impl ReqwestHttp {
     pub fn new() -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
-            .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(20))
@@ -58,8 +57,21 @@ impl ReqwestHttp {
     }
 }
 
+/// HTTPS everywhere; plain HTTP is permitted only for loopback cloud development.
+fn ensure_allowed_url(url: &str) -> Result<()> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| NexoraError::Validation("request URL is not valid".into()))?;
+    if parsed.scheme() == "https" {
+        return Ok(());
+    }
+    if parsed.scheme() == "http" && matches!(parsed.host_str(), Some("localhost") | Some("127.0.0.1")) {
+        return Ok(());
+    }
+    Err(NexoraError::Validation("refusing to send credentials over an insecure URL".into()))
+}
+
 impl HttpClient for ReqwestHttp {
     fn get_json(&self, url: &str, headers: &BTreeMap<String, String>) -> Result<Value> {
+        ensure_allowed_url(url)?;
         let mut request = self.client.get(url);
         for (key, value) in headers {
             request = request.header(key, value);
@@ -71,6 +83,7 @@ impl HttpClient for ReqwestHttp {
     }
 
     fn post_json(&self, url: &str, headers: &BTreeMap<String, String>, body: &Value) -> Result<Value> {
+        ensure_allowed_url(url)?;
         let mut request = self.client.post(url).json(body);
         for (key, value) in headers {
             request = request.header(key, value);
@@ -89,4 +102,18 @@ pub fn bearer_headers(token: Option<&str>) -> BTreeMap<String, String> {
         headers.insert("Authorization".into(), format!("Bearer {token}"));
     }
     headers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transport_allows_https_and_loopback_http_only() {
+        assert!(ensure_allowed_url("https://api.nexora.example/v1").is_ok());
+        assert!(ensure_allowed_url("http://127.0.0.1:8000/api/v1/auth/login").is_ok());
+        assert!(ensure_allowed_url("http://localhost:8000/api/v1/sync/push").is_ok());
+        assert!(ensure_allowed_url("http://nexora.example/api").is_err());
+        assert!(ensure_allowed_url("file:///etc/passwd").is_err());
+    }
 }

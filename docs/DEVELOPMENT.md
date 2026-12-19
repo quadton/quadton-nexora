@@ -16,7 +16,7 @@
 - **Windows:** WebView2 runtime and the Rust MSVC toolchain.
 - **macOS:** Xcode command line tools.
 
-A native `cargo check -p nexora-desktop` in this workspace stops at `glib-2.0.pc not found`. The Tauri shell is also still a placeholder; see the README status table.
+A native `cargo check -p nexora-desktop` in this Linux workspace stops at `glib-2.0.pc not found`. The Tauri shell is wired but must be compiled on a supported desktop OS; see [BUILD-WINDOWS.md](../BUILD-WINDOWS.md) for the Windows commands and QA checklist. Optional runtime overrides: `NEXORA_CLOUD_URL` (default `http://127.0.0.1:8000`, HTTPS required except localhost), `NEXORA_DATA_DIR` (SQLite location), and `RUST_LOG` (shell/monitor logs).
 
 ## Web client
 

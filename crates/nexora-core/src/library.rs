@@ -29,8 +29,11 @@ pub struct ManualGameInput {
     pub install_path: String,
     pub executable_path: Option<String>,
     pub launch_uri: Option<String>,
+    #[serde(default)]
     pub developer: Option<String>,
+    #[serde(default)]
     pub publisher: Option<String>,
+    #[serde(default)]
     pub genres: Vec<String>,
 }
 
@@ -205,11 +208,41 @@ impl Library {
                    verified_at = excluded.verified_at, last_synced_at = excluded.last_synced_at",
                 params![Uuid::new_v4().to_string(), account_id, identity_id, verification_method, timestamp],
             )?;
+            if let Some(minutes) = game.playtime_minutes {
+                // Official platform playtime is stored separately from detected playtime sessions.
+                tx.execute(
+                    "INSERT INTO platform_playtime (platform, platform_game_id, game_id, playtime_minutes, fetched_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(platform, platform_game_id) DO UPDATE SET
+                       game_id = excluded.game_id, playtime_minutes = excluded.playtime_minutes, fetched_at = excluded.fetched_at",
+                    params![platform.as_str(), game.platform_game_id, game_id, minutes.max(0), timestamp],
+                )?;
+            }
             linked += 1;
             sync::enqueue_library_game_tx(&tx, &game_id, now)?;
         }
         tx.commit()?;
         Ok((account_id, linked))
+    }
+
+    /// Official playtime reported by platform APIs, kept separate from detected sessions.
+    pub fn platform_playtime(&self, game_id: &str) -> Result<Vec<crate::models::PlatformPlaytime>> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT platform, platform_game_id, playtime_minutes, fetched_at
+             FROM platform_playtime WHERE game_id = ?1 ORDER BY platform",
+        )?;
+        let rows = stmt
+            .query_map([game_id], |row| {
+                Ok(crate::models::PlatformPlaytime {
+                    platform: row.get(0)?,
+                    platform_game_id: row.get(1)?,
+                    playtime_minutes: row.get(2)?,
+                    fetched_at: row.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
     }
 
     pub fn list_games(&self, filter: &LibraryFilter) -> Result<Vec<GameSummary>> {

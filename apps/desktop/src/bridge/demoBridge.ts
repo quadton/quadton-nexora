@@ -550,6 +550,10 @@ export class DemoBridge {
     return this.snapshot();
   }
 
+  async getActiveSession(): Promise<ActiveSession | null> {
+    return this.state.activeSession;
+  }
+
   async getGameDetail(gameId: string): Promise<GameDetail> {
     const now = this.now();
     const snapshot = this.snapshot();

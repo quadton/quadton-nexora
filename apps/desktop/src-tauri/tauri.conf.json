@@ -1,0 +1,45 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Quadton Nexora",
+  "version": "0.1.0",
+  "identifier": "com.quadton.nexora",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Quadton Nexora",
+        "width": 1380,
+        "height": 880,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
+      "devCsp": "default-src 'self' http://localhost:3000; img-src 'self' asset: http://asset.localhost http://localhost:3000 https: data:; style-src 'self' 'unsafe-inline' http://localhost:3000; font-src 'self' http://localhost:3000 data:; script-src 'self' 'unsafe-inline' http://localhost:3000; connect-src 'self' ipc: http://ipc.localhost http://localhost:3000 ws://localhost:3000"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "category": "Game",
+    "shortDescription": "Quadton Nexora game library",
+    "longDescription": "Quadton Nexora brings Steam, Epic Games, and GOG installations into one local-first desktop library with honest ownership, launching, and detected playtime.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

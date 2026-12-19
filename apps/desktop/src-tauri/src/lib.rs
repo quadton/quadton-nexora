@@ -1,2 +1,725 @@
-//! Tauri shell placeholder while the core crate is compiled and tested.
-pub fn run() {}
+//! Tauri 2 shell for Quadton Nexora.
+//!
+//! Every command is an explicit allow-listed function that calls `nexora-core`. The React client
+//! never receives generic filesystem, shell, or HTTP access. Local SQLite lives in the platform
+//! app-data directory; cloud tokens and the optional Steam Web API key live in the OS keychain.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use chrono::Utc;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tauri::{Manager, State};
+use tracing_subscriber::EnvFilter;
+
+use nexora_core::adapters::OwnershipCredentials;
+use nexora_core::auth::CloudContext;
+use nexora_core::error::{NexoraError, Result as CoreResult};
+use nexora_core::extensions::Capability;
+use nexora_core::http::ReqwestHttp;
+use nexora_core::launcher::{watch_process_names, LaunchRequest};
+use nexora_core::library::ManualGameInput;
+use nexora_core::models::{BacklogStatus, LaunchMethod, Platform};
+use nexora_core::monitor::{SessionTracker, SystemProcessProbe, TRACKER_INTERVAL_SECONDS};
+use nexora_core::preferences::{DashboardWidget, WishlistInput};
+use nexora_core::secrets::{KeyringSecretStore, SteamCredentialVault, SteamCredentials};
+use nexora_core::sync::SyncEngine;
+use nexora_core::token_store::KeyringTokenStore;
+use nexora_core::NexoraCore;
+
+const CLOUD_URL_ENV: &str = "NEXORA_CLOUD_URL";
+const DATA_DIR_ENV: &str = "NEXORA_DATA_DIR";
+const DEFAULT_CLOUD_URL: &str = "http://127.0.0.1:8000";
+const DEVICE_NAME: &str = "Nexora Desktop";
+const STEAM_SECRET_ACCOUNT: &str = "steam-web-api";
+
+struct AppState {
+    core: NexoraCore,
+    tracker: Arc<Mutex<SessionTracker>>,
+    /// Wakes the process monitor immediately after a launch; idle polls use the slow interval.
+    monitor_tx: Sender<()>,
+    cloud: Option<Arc<CloudContext>>,
+    sync: Option<Arc<SyncEngine>>,
+    steam_vault: SteamCredentialVault,
+    cloud_error: Option<String>,
+}
+
+impl AppState {
+    fn cloud(&self) -> CoreResult<&Arc<CloudContext>> {
+        self.cloud.as_ref().ok_or_else(|| {
+            NexoraError::Auth(
+                self.cloud_error
+                    .clone()
+                    .unwrap_or_else(|| "Cloud features are not configured.".into()),
+            )
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LaunchProfileInput {
+    game_id: String,
+    installation_id: Option<String>,
+    name: String,
+    launch_method: String,
+    arguments: Vec<String>,
+    is_default: bool,
+}
+
+fn build_cloud_context() -> CoreResult<CloudContext> {
+    let base_url = std::env::var(CLOUD_URL_ENV).unwrap_or_else(|_| DEFAULT_CLOUD_URL.to_string());
+    let http = Arc::new(ReqwestHttp::new()?);
+    let tokens = Arc::new(KeyringTokenStore);
+    CloudContext::new(&base_url, http, tokens)
+}
+
+fn device_platform() -> &'static str {
+    std::env::consts::OS
+}
+
+fn refresh_catalog_with(
+    cloud: &CloudContext,
+    prefs: &nexora_core::preferences::PreferencesService,
+) {
+    match cloud.fetch_catalog() {
+        Ok(games) => {
+            if let Err(error) = prefs.set_catalog_cache(&games, Utc::now()) {
+                tracing::warn!("could not store discovery catalog cache: {error}");
+            }
+        }
+        Err(error) => tracing::debug!("discovery catalog not refreshed: {error}"),
+    }
+}
+
+fn refresh_catalog_best_effort(state: &AppState) {
+    if let Some(cloud) = &state.cloud {
+        refresh_catalog_with(cloud, &state.core.preferences);
+    }
+}
+
+/// Background process monitor. It polls only while a launched game is being watched, with an
+/// immediate wake-up after launch, and records detected playtime when the process starts/exits.
+fn spawn_monitor(tracker: Arc<Mutex<SessionTracker>>, rx: Receiver<()>) {
+    let spawned = std::thread::Builder::new()
+        .name("nexora-process-monitor".into())
+        .spawn(move || loop {
+            // An idle timeout with no watches does no process table scan.
+            let _ = rx.recv_timeout(Duration::from_secs(TRACKER_INTERVAL_SECONDS));
+            while rx.try_recv().is_ok() {}
+            let pending = tracker
+                .lock()
+                .map(|guard| guard.has_pending_work())
+                .unwrap_or(false);
+            if !pending {
+                continue;
+            }
+            let events = {
+                let mut guard = match tracker.lock() {
+                    Ok(guard) => guard,
+                    Err(_) => return,
+                };
+                guard.poll(Utc::now())
+            };
+            match events {
+                Ok(events) => {
+                    for event in events {
+                        tracing::info!(
+                            kind = %event.kind,
+                            game_id = %event.game_id,
+                            session_id = %event.session_id,
+                            duration_seconds = ?event.duration_seconds,
+                            "detected playtime session event"
+                        );
+                    }
+                }
+                Err(error) => tracing::warn!("process monitor poll failed: {error}"),
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::error!("could not start process monitor thread: {error}");
+    }
+}
+
+fn active_session(state: &AppState) -> CoreResult<Option<Value>> {
+    let active = state.core.playtime.active_game_ids()?.into_iter().next();
+    Ok(active.map(|(_session_id, game_id, started_at)| {
+        json!({ "gameId": game_id, "startedAt": started_at, "source": "desktop" })
+    }))
+}
+
+fn build_snapshot(state: &AppState) -> CoreResult<Value> {
+    let now = Utc::now();
+    let account = state.core.db.get_account_cache()?;
+    let profile = state.core.preferences.profile()?;
+    let sync = match &state.sync {
+        Some(engine) => serde_json::to_value(engine.status()?)?,
+        None => json!({
+            "pending": 0,
+            "failed": 0,
+            "lastPullCursor": 0,
+            "lastSyncAt": null,
+            "lastError": state.cloud_error,
+        }),
+    };
+    Ok(json!({
+        "appVersion": nexora_core::APP_VERSION,
+        "mode": "desktop",
+        "account": account.map(|a| json!({
+            "userId": a.user_id,
+            "email": a.email,
+            "displayName": a.display_name,
+        })),
+        "games": state.core.library.list_games(&Default::default())?,
+        "collections": state.core.library.list_collections()?,
+        "backlog": state.core.backlog.overview()?,
+        "playtime": state.core.playtime.report(now)?,
+        "themes": state.core.themes.list_themes()?,
+        "activeThemeId": state.core.themes.active_id()?,
+        "extensions": state.core.extensions.list()?,
+        "platforms": state.core.adapters.descriptors(),
+        "platformAccounts": state.core.library.platform_accounts()?,
+        "sync": sync,
+        "profile": profile,
+        "dashboard": state.core.preferences.dashboard()?,
+        "wishlist": state.core.preferences.wishlist()?,
+        "catalog": state.core.preferences.catalog()?,
+        "activeSession": active_session(state)?,
+        // Social features and achievement providers are not implemented in 0.1. The desktop
+        // build reports empty lists instead of bundled sample rows.
+        "friends": [],
+        "activityFeed": [],
+        "achievements": [],
+        "appearance": state.core.preferences.appearance()?,
+        "featuredGameId": state.core.preferences.featured_game()?,
+        "activeTheme": state.core.themes.active_theme()?,
+    }))
+}
+
+// ---------- Snapshot & library ----------
+
+#[tauri::command]
+fn get_bootstrap(state: State<'_, AppState>) -> CoreResult<Value> {
+    build_snapshot(&state)
+}
+
+#[tauri::command]
+fn get_active_session(state: State<'_, AppState>) -> CoreResult<Option<Value>> {
+    active_session(&state)
+}
+
+#[tauri::command]
+fn get_game_detail(state: State<'_, AppState>, game_id: String) -> CoreResult<Value> {
+    let game = state.core.library.get_game(&game_id)?;
+    let mut detail = serde_json::to_value(game)?;
+    detail["platformPlaytime"] =
+        serde_json::to_value(state.core.library.platform_playtime(&game_id)?)?;
+    Ok(detail)
+}
+
+#[tauri::command]
+fn set_favorite(state: State<'_, AppState>, game_id: String, favorite: bool) -> CoreResult<()> {
+    state
+        .core
+        .library
+        .set_favorite(&game_id, favorite, Utc::now())
+}
+
+#[tauri::command]
+fn set_backlog(
+    state: State<'_, AppState>,
+    game_id: String,
+    status: Option<BacklogStatus>,
+    progress_percent: Option<i64>,
+    notes: Option<String>,
+) -> CoreResult<()> {
+    let now = Utc::now();
+    match status {
+        Some(status) => {
+            state
+                .core
+                .backlog
+                .set_status(&game_id, status, notes.as_deref(), progress_percent, now)
+        }
+        None => state.core.backlog.remove(&game_id, now),
+    }
+}
+
+#[tauri::command]
+fn set_backlog_progress(
+    state: State<'_, AppState>,
+    game_id: String,
+    progress_percent: i64,
+    notes: Option<String>,
+) -> CoreResult<()> {
+    state
+        .core
+        .backlog
+        .set_progress(&game_id, progress_percent, notes.as_deref(), Utc::now())
+}
+
+#[tauri::command]
+fn save_launch_profile(state: State<'_, AppState>, input: LaunchProfileInput) -> CoreResult<()> {
+    let method: LaunchMethod = input.launch_method.parse()?;
+    state.core.library.save_launch_profile(
+        &input.game_id,
+        input.installation_id.as_deref(),
+        &input.name,
+        method,
+        &input.arguments,
+        input.is_default,
+        Utc::now(),
+    )?;
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn launch_game(
+    state: State<'_, AppState>,
+    game_id: String,
+    installation_id: Option<String>,
+    profile_id: Option<String>,
+) -> CoreResult<Value> {
+    let now = Utc::now();
+    let outcome = state.core.launcher.launch(
+        &LaunchRequest {
+            game_id: game_id.clone(),
+            installation_id,
+            profile_id,
+            extra_arguments: None,
+        },
+        now,
+    )?;
+    let detail = state.core.library.get_game(&game_id)?;
+    if let Some(installation) = detail
+        .installations
+        .iter()
+        .find(|item| item.id == outcome.installation_id)
+    {
+        let names = watch_process_names(installation.executable_path.as_deref());
+        let watched = state.tracker.lock().map(|mut tracker| {
+            tracker.watch_game(
+                &game_id,
+                Some(&outcome.installation_id),
+                names,
+                Some(&installation.install_path),
+                now,
+                chrono::Duration::hours(2),
+            );
+        });
+        match watched {
+            Ok(()) => {
+                let _ = state.monitor_tx.send(());
+            }
+            Err(_) => tracing::warn!(
+                game_id,
+                "process monitor lock unavailable; playtime session not watched"
+            ),
+        }
+    } else {
+        tracing::warn!(
+            game_id,
+            "launch outcome installation was not found for process watch"
+        );
+    }
+    Ok(json!({ "displayCommand": outcome.display_command }))
+}
+
+#[tauri::command(async)]
+fn scan_platform(
+    state: State<'_, AppState>,
+    platform: Platform,
+) -> CoreResult<nexora_core::models::ScanReport> {
+    state.core.scan_platform(platform, Utc::now())
+}
+
+#[tauri::command(async)]
+fn connect_steam_ownership(
+    state: State<'_, AppState>,
+    api_key: String,
+    steam_id: String,
+) -> CoreResult<nexora_core::models::OwnershipReport> {
+    let steam_id = steam_id.trim().to_string();
+    if steam_id.is_empty() {
+        return Err(NexoraError::Validation("Enter your SteamID64.".into()));
+    }
+    let credentials = if api_key.trim().is_empty() {
+        let stored = state.steam_vault.load()?.ok_or_else(|| {
+            NexoraError::Validation(
+                "Enter your Steam Web API key. It is saved in Windows Credential Manager after the first successful check.".into(),
+            )
+        })?;
+        if stored.steam_id != steam_id {
+            return Err(NexoraError::Validation(
+                "This SteamID64 does not match the saved Steam credentials. Enter the Web API key to verify again.".into(),
+            ));
+        }
+        stored
+    } else {
+        SteamCredentials { api_key, steam_id }.normalized()
+    };
+    credentials.validate()?;
+    let report = state.core.sync_platform_ownership(
+        Platform::Steam,
+        &OwnershipCredentials {
+            account_id: credentials.steam_id.clone(),
+            api_key: credentials.api_key.clone(),
+        },
+        "Steam account",
+        Utc::now(),
+    )?;
+    // Only a successful official API check is allowed to persist the key.
+    state.steam_vault.save(&credentials)?;
+    refresh_catalog_best_effort(&state);
+    Ok(report)
+}
+
+#[tauri::command]
+fn add_manual_game(state: State<'_, AppState>, input: ManualGameInput) -> CoreResult<String> {
+    state.core.library.add_manual_game(input, Utc::now())
+}
+
+#[tauri::command]
+fn create_collection(
+    state: State<'_, AppState>,
+    name: String,
+    description: Option<String>,
+    color: Option<String>,
+) -> CoreResult<()> {
+    state.core.library.create_collection(
+        &name,
+        description.as_deref(),
+        color.as_deref(),
+        Utc::now(),
+    )?;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_collection_games(
+    state: State<'_, AppState>,
+    collection_id: String,
+    game_ids: Vec<String>,
+) -> CoreResult<()> {
+    state
+        .core
+        .library
+        .set_collection_games(&collection_id, &game_ids, Utc::now())
+}
+
+// ---------- Themes & extensions ----------
+
+#[tauri::command]
+fn activate_theme(state: State<'_, AppState>, theme_id: String) -> CoreResult<()> {
+    state.core.themes.activate(&theme_id)
+}
+
+#[tauri::command]
+fn install_theme(state: State<'_, AppState>, json: String) -> CoreResult<()> {
+    state.core.themes.install(&json, Utc::now())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_theme(state: State<'_, AppState>, theme_id: String) -> CoreResult<()> {
+    state.core.themes.remove(&theme_id)
+}
+
+#[tauri::command]
+fn set_extension_enabled(
+    state: State<'_, AppState>,
+    extension_id: String,
+    enabled: bool,
+) -> CoreResult<()> {
+    state
+        .core
+        .extensions
+        .set_enabled(&extension_id, enabled, Utc::now())
+}
+
+#[tauri::command]
+fn set_extension_permission(
+    state: State<'_, AppState>,
+    extension_id: String,
+    capability: String,
+    granted: bool,
+) -> CoreResult<()> {
+    let capability: Capability = capability.parse()?;
+    let now = Utc::now();
+    if granted {
+        state
+            .core
+            .extensions
+            .grant_permission(&extension_id, capability, now)
+    } else {
+        state
+            .core
+            .extensions
+            .revoke_permission(&extension_id, capability, now)
+    }
+}
+
+#[tauri::command(async)]
+fn run_extension(state: State<'_, AppState>, extension_id: String) -> CoreResult<Value> {
+    let result = state.core.extensions.run(&extension_id, "{}")?;
+    serde_json::to_value(result).map_err(NexoraError::from)
+}
+
+// ---------- Profile, dashboard, appearance, wishlist ----------
+
+#[tauri::command]
+fn update_profile(state: State<'_, AppState>, patch: Value) -> CoreResult<()> {
+    state.core.preferences.update_profile(&patch, Utc::now())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_dashboard(state: State<'_, AppState>, layout: Vec<DashboardWidget>) -> CoreResult<()> {
+    state.core.preferences.set_dashboard(&layout, Utc::now())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_appearance(state: State<'_, AppState>, patch: Value) -> CoreResult<()> {
+    state.core.preferences.set_appearance(&patch, Utc::now())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_featured_game(state: State<'_, AppState>, game_id: String) -> CoreResult<()> {
+    state
+        .core
+        .preferences
+        .set_featured_game(&game_id, Utc::now())
+}
+
+#[tauri::command]
+fn add_wishlist(state: State<'_, AppState>, input: WishlistInput) -> CoreResult<()> {
+    state.core.preferences.add_wishlist(input, Utc::now())
+}
+
+#[tauri::command]
+fn remove_wishlist(state: State<'_, AppState>, game_id: String) -> CoreResult<()> {
+    state.core.preferences.remove_wishlist(&game_id)
+}
+
+// ---------- Auth & sync ----------
+
+#[tauri::command(async)]
+fn sync_now(state: State<'_, AppState>) -> CoreResult<Value> {
+    let cloud = state.cloud()?;
+    if state.core.db.get_account_cache()?.is_none() {
+        return Err(NexoraError::Auth("Sign in to sync with the cloud.".into()));
+    }
+    let engine = state
+        .sync
+        .as_ref()
+        .ok_or_else(|| NexoraError::Sync("Sync is not configured.".into()))?;
+    refresh_catalog_with(cloud, &state.core.preferences);
+    let push = engine.push(Utc::now())?;
+    let pull = engine.pull(Utc::now())?;
+    let rejected = if push.rejected > 0 {
+        vec![format!(
+            "{} record(s) rejected by the server; see sync status",
+            push.rejected
+        )]
+    } else {
+        Vec::new()
+    };
+    Ok(json!({
+        "pushed": push.applied,
+        "pulled": pull.applied,
+        "rejected": rejected,
+    }))
+}
+
+#[tauri::command(async)]
+fn login(state: State<'_, AppState>, email: String, password: String) -> CoreResult<()> {
+    let cloud = state.cloud()?.clone();
+    let session = cloud.login(&email, &password, DEVICE_NAME, device_platform())?;
+    cloud.cache_account(&state.core.db, &session.user)?;
+    state
+        .core
+        .preferences
+        .adopt_account_name(&session.user.display_name, Utc::now())?;
+    refresh_catalog_with(&cloud, &state.core.preferences);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn register(
+    state: State<'_, AppState>,
+    email: String,
+    password: String,
+    display_name: String,
+) -> CoreResult<()> {
+    if display_name.trim().is_empty() {
+        return Err(NexoraError::Validation("Enter a display name.".into()));
+    }
+    let cloud = state.cloud()?.clone();
+    let session = cloud.register(
+        &email,
+        &password,
+        display_name.trim(),
+        DEVICE_NAME,
+        device_platform(),
+    )?;
+    cloud.cache_account(&state.core.db, &session.user)?;
+    state
+        .core
+        .preferences
+        .adopt_account_name(&session.user.display_name, Utc::now())?;
+    refresh_catalog_with(&cloud, &state.core.preferences);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn logout(state: State<'_, AppState>) -> CoreResult<()> {
+    // Local sign-out succeeds even when the network or keychain cleanup is unavailable.
+    state.core.db.clear_account_cache()?;
+    if let Some(cloud) = &state.cloud {
+        if let Err(error) = cloud.logout() {
+            tracing::warn!("cloud sign-out cleanup failed: {error}");
+        }
+    }
+    Ok(())
+}
+
+/// Resolve the local data directory. `NEXORA_DATA_DIR` exists for development and automated
+/// checks; normal Windows installs use `%APPDATA%\com.quadton.nexora`.
+fn resolve_data_dir<R: tauri::Runtime>(
+    app: &tauri::App<R>,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    if let Some(dir) = std::env::var_os(DATA_DIR_ENV) {
+        return Ok(PathBuf::from(dir));
+    }
+    Ok(app.path().app_data_dir()?)
+}
+
+fn initialize<R: tauri::Runtime>(
+    app: &mut tauri::App<R>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let data_dir = resolve_data_dir(app)?;
+    let core = NexoraCore::open(&data_dir)?;
+    let (cloud, cloud_error) = match build_cloud_context() {
+        Ok(context) => (Some(Arc::new(context)), None),
+        Err(error) => {
+            tracing::warn!("cloud features are disabled: {error}");
+            (None, Some(error.to_string()))
+        }
+    };
+    let steam_vault =
+        SteamCredentialVault::new(Arc::new(KeyringSecretStore::new(STEAM_SECRET_ACCOUNT)));
+    let tracker = Arc::new(Mutex::new(SessionTracker::new(
+        core.playtime.clone(),
+        Arc::new(SystemProcessProbe),
+    )));
+    let sync = cloud
+        .as_ref()
+        .map(|context| Arc::new(SyncEngine::new(core.db.clone(), context.clone())));
+    let (monitor_tx, monitor_rx) = mpsc::channel::<()>();
+    spawn_monitor(tracker.clone(), monitor_rx);
+
+    if let Some(cloud_for_catalog) = cloud.clone() {
+        let preferences = core.preferences.clone();
+        let _ = std::thread::Builder::new()
+            .name("nexora-catalog-refresh".into())
+            .spawn(move || refresh_catalog_with(&cloud_for_catalog, &preferences));
+    }
+
+    app.manage(AppState {
+        core,
+        tracker,
+        monitor_tx,
+        cloud,
+        sync,
+        steam_vault,
+        cloud_error,
+    });
+    Ok(())
+}
+
+pub fn run() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .try_init();
+
+    tauri::Builder::default()
+        .setup(|app| {
+            initialize(app).map_err(|error| {
+                tracing::error!("failed to initialize Nexora: {error}");
+                error
+            })
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_bootstrap,
+            get_active_session,
+            get_game_detail,
+            set_favorite,
+            set_backlog,
+            set_backlog_progress,
+            save_launch_profile,
+            launch_game,
+            scan_platform,
+            connect_steam_ownership,
+            add_manual_game,
+            create_collection,
+            set_collection_games,
+            activate_theme,
+            install_theme,
+            remove_theme,
+            set_extension_enabled,
+            set_extension_permission,
+            run_extension,
+            update_profile,
+            set_dashboard,
+            set_appearance,
+            set_featured_game,
+            add_wishlist,
+            remove_wishlist,
+            sync_now,
+            login,
+            register,
+            logout
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Quadton Nexora");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launch_profile_input_uses_camel_case_wire_fields() {
+        let input: LaunchProfileInput = serde_json::from_value(json!({
+            "gameId": "game-1",
+            "installationId": null,
+            "name": "Default",
+            "launchMethod": "platform_uri",
+            "arguments": [],
+            "isDefault": true
+        }))
+        .unwrap();
+        assert_eq!(input.game_id, "game-1");
+        assert_eq!(input.launch_method, "platform_uri");
+        assert!(input.is_default);
+    }
+
+    #[test]
+    fn manual_game_input_accepts_minimal_bridge_payload() {
+        let input: ManualGameInput = serde_json::from_value(json!({
+            "title": "Local Game",
+            "installPath": "C:\\Games\\Local",
+            "executablePath": "C:\\Games\\Local\\game.exe"
+        }))
+        .unwrap();
+        assert!(input.genres.is_empty());
+        assert!(input.launch_uri.is_none());
+    }
+}

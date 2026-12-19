@@ -20,6 +20,8 @@ pub mod library;
 pub mod models;
 pub mod monitor;
 pub mod playtime;
+pub mod preferences;
+pub mod secrets;
 pub mod sync;
 pub mod themes;
 pub mod token_store;
@@ -38,6 +40,7 @@ use crate::launcher::Launcher;
 use crate::library::{ImportSummary, Library};
 use crate::models::{rfc3339, OwnershipReport, Platform, ScanReport};
 use crate::playtime::PlaytimeService;
+use crate::preferences::PreferencesService;
 use crate::themes::ThemeService;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -51,6 +54,7 @@ pub struct NexoraCore {
     pub backlog: BacklogService,
     pub launcher: Launcher,
     pub playtime: PlaytimeService,
+    pub preferences: PreferencesService,
     pub themes: ThemeService,
     pub extensions: ExtensionService,
     pub adapters: Arc<AdapterRegistry>,
@@ -82,6 +86,7 @@ impl NexoraCore {
             extensions: ExtensionService::new(db.clone()),
             themes,
             playtime,
+            preferences: PreferencesService::new(db.clone()),
             adapters: Arc::new(AdapterRegistry::production()?),
             db,
             discovery,
@@ -171,5 +176,37 @@ mod tests {
         .unwrap();
         let err = core.scan_platform(Platform::Ea, Utc::now()).unwrap_err();
         assert!(matches!(err, crate::error::NexoraError::Unsupported(_)));
+    }
+
+    #[test]
+    fn official_playtime_is_stored_separately_from_detected_sessions() {
+        let core = NexoraCore::in_memory(DiscoveryContext {
+            home_dir: PathBuf::from("/nonexistent"),
+            env: BTreeMap::new(),
+            extra_roots: vec![],
+        })
+        .unwrap();
+        let now = Utc::now();
+        core.library
+            .apply_verified_ownership(
+                Platform::Steam,
+                "76561198000000001",
+                "Steam account",
+                "steam_web_api_get_owned_games",
+                &[crate::adapters::OwnedGame {
+                    platform_game_id: "440".into(),
+                    title: "Team Fortress 2".into(),
+                    playtime_minutes: Some(321),
+                }],
+                now,
+            )
+            .unwrap();
+        let game = core.library.list_games(&Default::default()).unwrap().remove(0);
+        assert_eq!(game.total_playtime_seconds, 0, "official playtime is not detected playtime");
+        let official = core.library.platform_playtime(&game.id).unwrap();
+        assert_eq!(official.len(), 1);
+        assert_eq!(official[0].platform, "steam");
+        assert_eq!(official[0].playtime_minutes, 321);
+        assert!(core.playtime.report(now).unwrap().recent_sessions.is_empty());
     }
 }

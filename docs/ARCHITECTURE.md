@@ -8,13 +8,14 @@
 │  Pages ──► AppContext ──► NexoraBridge seam                     │
 │                           ├── DemoBridge  (browser preview)     │
 │                           └── TauriBridge (explicit invoke)     │
-│                                   │ (not wired yet)             │
+│                                   │                             │
 │  Tauri 2 shell (apps/desktop/src-tauri)                         │
+│   30 IPC commands · process monitor · keyring token/key vault   │
 │                                   │                             │
 │  nexora-core (crates/nexora-core)                               │
 │   db · library · backlog · launcher · playtime · monitor        │
 │   adapters · sync · auth · http · themes · extensions           │
-│   token_store                                                   │
+│   preferences · secrets · token_store                           │
 └───────────────────────────────┬─────────────────────────────────┘
                                 │ HTTPS + JWT (only when signed in)
 ┌───────────────────────────────▼─────────────────────────────────┐
@@ -28,9 +29,9 @@
 
 ### `NexoraBridge` (frontend)
 
-All UI code depends on one `NexoraBridge` interface (`apps/desktop/src/bridge/contract.ts`). `TauriBridge` calls an explicit allow-list of 29 Tauri commands through `invoke`. `DemoBridge` implements the same interface over `localStorage` for browser previews and component tests. Components never import `@tauri-apps/api` directly. Error messages are normalized by `cleanError`.
+All UI code depends on one `NexoraBridge` interface (`apps/desktop/src/bridge/contract.ts`). `TauriBridge` calls an explicit allow-list of 30 Tauri commands through `invoke` (29 original commands plus `get_active_session` for monitor change detection). `DemoBridge` implements the same interface over `localStorage` for browser previews and component tests. The runtime selects the bridge in `bridge/index.ts`: Tauri when `window.__TAURI_INTERNALS__` exists, otherwise the clearly labeled preview bridge. Components never import `@tauri-apps/api` directly. Error messages are normalized by `cleanError`.
 
-**Known gap:** the Tauri command handlers behind `TauriBridge` do not exist yet. Until they do, the desktop shell cannot show real data.
+The shell (`apps/desktop/src-tauri/src/lib.rs`) manages the `NexoraCore`, the `SessionTracker`, a process-monitor worker thread that wakes on launch and scans only while a game is watched, the cloud/sync context, and the keychain-backed Steam credential vault. `get_bootstrap` builds the full `AppSnapshot` shape expected by the client, with empty friends/activity/achievements and no bundled catalog or sample games. Startup SQLite path is `%APPDATA%\com.quadton.nexora\nexora.sqlite3` on Windows (override with `NEXORA_DATA_DIR`).
 
 ### Deep Rust modules
 
@@ -42,7 +43,9 @@ All UI code depends on one `NexoraBridge` interface (`apps/desktop/src/bridge/co
 - **`launcher`** — chooses installation and profile, validates arguments, starts platform URIs through the OS handler or direct executables via `Command::new(...).args(...)` with **no shell**, so shell syntax is never interpreted.
 - **`playtime` + `monitor`** — `SessionTracker` polls watched games only while work is pending (no idle polling), supports one active session per game, and credits completed sessions. Process-derived time is labeled **detected playtime**.
 - **`sync`** — transactional outbox with one pending mutation per entity, per-entity base versions, deterministic last-writer-wins (server wins ties), exponential backoff, and incremental pull by per-user sequence cursor. Only `library_game`, `backlog`, `favorite`, `collection`, and `profile_settings` may sync. Installation paths, executables, and launch profiles never sync.
-- **`auth` / `http` / `token_store`** — Argon2id is used server-side; the client stores JWTs and rotating opaque refresh tokens only in the OS credential store (keyring) and keeps access tokens out of SQLite. `CloudContext` refreshes tokens in one place.
+- **`auth` / `http` / `token_store`** — Argon2id is used server-side; the client stores JWTs and rotating opaque refresh tokens only in the OS credential store (keyring) and keeps access tokens out of SQLite. `CloudContext` refreshes tokens in one place and reads the public discovery catalog without tokens. `http::ReqwestHttp` refuses plain HTTP except loopback (`localhost` / `127.0.0.1`) for local cloud development and never follows redirects.
+- **`preferences`** — profile settings (single row, synced through the outbox as `profile_settings`), dashboard layout, appearance, featured game, wishlist, and cached cloud catalog. `adopt_account_name` seeds the profile display name from the signed-in account only while the profile is untouched.
+- **`secrets`** — OS keychain-backed Steam Web API credential vault (`steam-web-api` entry) over the same keyring service as cloud tokens. Credentials are validated and saved only after a successful official API check; they never enter SQLite or sync.
 - **`themes`** — JSON manifests validated in Rust and mirrored in TypeScript. Tokens must be `--nx-*` CSS custom properties and cannot contain URLs, scripts, braces, semicolons, backslashes, or `@import`.
 - **`extensions`** — Wasmtime 34 with no WASI. Host imports are explicit and capability-gated: `nexora_library_count`, `nexora_stats_playtime_seconds`, `nexora_emit`, `nexora_log`. Fuel and memory limits apply per run. Permissions are re-checked on every run, so revocation takes effect immediately; updates reset grants.
 
@@ -61,7 +64,7 @@ One FastAPI app with six routers mounted under `/api/v1`. PostgreSQL tables are 
 
 1. **Local SQLite is authoritative.** The cloud is a synchronization and optional social/discovery service, not a dependency for reading your cached library.
 2. **Ownership, installation, and metadata are separate facts.** Stopping play never marks a game completed. Adding a manual game never grants verified ownership.
-3. **Tauri IPC is narrow.** Only named commands are exposed; there is no generic "run command" or filesystem command. Window capabilities must remain minimal when the shell is completed.
+3. **Tauri IPC is narrow.** Only 30 named commands are exposed; there is no generic "run command", filesystem, or HTTP command. The capability file grants only `core:default` to the `main` window, and the CSP restricts scripts to self and connections to Tauri IPC.
 4. **No scraping.** Missing platform APIs are documented as unavailable instead of replaced with fragile HTML scraping.
 5. **Recommendations run locally** in preview. The server exposes deterministic catalog sorting and a simple recommendation endpoint; no playtime or library payload leaves the device for ranking.
 6. **The dashboard editorial cover stays dark in both themes** so artwork and white copy keep contrast; the rest of the interface follows the active theme.

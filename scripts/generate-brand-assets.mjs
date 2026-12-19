@@ -17,31 +17,34 @@ const PAPER = "#F5F2FA";
 
 const primarySource = await readFile(join(root, "apps/desktop/src/assets/branding/nexora-feather.svg"), "utf8");
 const paths = primarySource.match(/<path[^>]*\/>/g) ?? [];
-if (paths.length !== 5) throw new Error("Expected five feather paths in the primary logo source.");
+if (paths.length !== 4) throw new Error("Expected four feather paths in the primary logo source.");
 
 const recolor = (color) => paths.map((p) => p.replace(/fill="[^"]+"/, `fill="${color}"`)).join("\n  ");
 const primaryPaths = paths.join("\n  ");
+
+const WORDMARK = "M0 44 V0 H9 L29 30 V0 H38 V44 H29 L9 14 V44 Z M50 0 H82 V9 H59 V18 H79 V27 H59 V35 H82 V44 H50 Z M94 0 H104 L112 15 L120 0 H130 L117 22 L130 44 H120 L112 29 L104 44 H94 L107 22 Z M162 0 C173 0 182 9 182 22 C182 35 173 44 162 44 C151 44 142 35 142 22 C142 9 151 0 162 0 Z M162 9 C155.5 9 151 14.5 151 22 C151 29.5 155.5 35 162 35 C168.5 35 173 29.5 173 22 C173 14.5 168.5 9 162 9 Z M194 0 H214 C223 0 229 5 229 14 C229 20 225 25 219 27 L231 44 H220 L210 29 H203 V44 H194 Z M203 9 V20 H213 C218 20 220 18 220 14.5 C220 11 218 9 213 9 Z M244 44 L259 0 H269 L284 44 H274 L271 36 H257 L254 44 Z M260 27 H268 L264 15 Z";
+const wordmark = (color) => `<g transform="translate(160 48)" fill="${color}" fill-rule="evenodd"><path d="${WORDMARK}"/></g>`;
 
 const svgDoc = (viewBox, body, title = "Nexora feather") =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-labelledby="nx-title">\n  <title id="nx-title">${title}</title>\n  ${body}\n</svg>\n`;
 
 const brands = [
-  ["nexora-feather.svg", svgDoc("0 0 256 256", primaryPaths)],
-  ["nexora-feather-mono-dark.svg", svgDoc("0 0 256 256", recolor(INK), "Nexora feather, monochrome for light surfaces")],
-  ["nexora-feather-mono-light.svg", svgDoc("0 0 256 256", recolor(PAPER), "Nexora feather, monochrome for dark surfaces")],
+  ["nexora-feather.svg", svgDoc("0 0 512 512", primaryPaths)],
+  ["nexora-feather-mono-dark.svg", svgDoc("0 0 512 512", recolor(INK), "Nexora feather, monochrome for light surfaces")],
+  ["nexora-feather-mono-light.svg", svgDoc("0 0 512 512", recolor(PAPER), "Nexora feather, monochrome for dark surfaces")],
   [
     "nexora-feather-on-light.svg",
-    svgDoc("0 0 256 256", `<rect width="256" height="256" rx="52" fill="${PAPER}"/>\n  <g transform="translate(9 9) scale(0.93)">\n  ${primaryPaths}\n  </g>`),
+    svgDoc("0 0 512 512", `<rect width="512" height="512" rx="104" fill="${PAPER}"/>\n  <g transform="translate(34 32) scale(0.86)">\n  ${primaryPaths}\n  </g>`),
   ],
   [
     "nexora-feather-on-dark.svg",
-    svgDoc("0 0 256 256", `<rect width="256" height="256" rx="52" fill="${INK}"/>\n  <g transform="translate(9 9) scale(0.93)">\n  ${primaryPaths}\n  </g>`),
+    svgDoc("0 0 512 512", `<rect width="512" height="512" rx="104" fill="${INK}"/>\n  <g transform="translate(34 32) scale(0.86)">\n  ${primaryPaths}\n  </g>`),
   ],
   [
     "nexora-app-icon.svg",
     svgDoc(
       "0 0 1024 1024",
-      `<rect width="1024" height="1024" rx="228" fill="${INK}"/>\n  <g transform="translate(92 100) scale(3.16)">\n  ${primaryPaths}\n  </g>`,
+      `<rect width="1024" height="1024" rx="228" fill="${INK}"/>\n  <g transform="translate(20 -6) scale(1.88)">\n  ${primaryPaths}\n  </g>`,
       "Nexora app icon",
     ),
   ],
@@ -49,7 +52,7 @@ const brands = [
     "nexora-icon-small.svg",
     svgDoc(
       "0 0 64 64",
-      `<rect width="64" height="64" rx="15" fill="${INK}"/>\n  <g transform="translate(4.7 5.6) scale(0.205)">\n  ${primaryPaths}\n  </g>`,
+      `<rect width="64" height="64" rx="15" fill="${INK}"/>\n  <g transform="translate(3 1) scale(0.112)">\n  ${primaryPaths}\n  </g>`,
       "Nexora small icon",
     ),
   ],
@@ -57,7 +60,7 @@ const brands = [
     "nexora-wordmark.svg",
     svgDoc(
       "0 0 456 160",
-      `<g transform="translate(18 10) scale(0.56)">\n  ${primaryPaths}\n  </g>\n  <text x="140" y="103" fill="${PAPER}" font-family="'Sora', 'Manrope', 'Segoe UI', sans-serif" font-size="64" font-weight="650" letter-spacing="7">NEXORA</text>`,
+      `<g transform="translate(16 -4) scale(0.30)">\n  ${primaryPaths}\n  </g>\n  ${wordmark(PAPER)}`,
       "Nexora wordmark",
     ),
   ],
@@ -65,11 +68,11 @@ const brands = [
     "nexora-wordmark-on-light.svg",
     svgDoc(
       "0 0 456 160",
-      `<g transform="translate(18 10) scale(0.56)">\n  ${primaryPaths}\n  </g>\n  <text x="140" y="103" fill="${INK}" font-family="'Sora', 'Manrope', 'Segoe UI', sans-serif" font-size="64" font-weight="650" letter-spacing="7">NEXORA</text>`,
+      `<g transform="translate(16 -4) scale(0.30)">\n  ${primaryPaths}\n  </g>\n  ${wordmark(INK)}`,
       "Nexora wordmark for light surfaces",
     ),
   ],
-  ["nexora-feather-currentcolor.svg", svgDoc("0 0 256 256", recolor("currentColor"), "Nexora feather, inherits color")],
+  ["nexora-feather-currentcolor.svg", svgDoc("0 0 512 512", recolor("currentColor"), "Nexora feather, inherits color")],
 ];
 
 const brandingDir = join(root, "assets/branding");

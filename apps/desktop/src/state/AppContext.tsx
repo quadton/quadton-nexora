@@ -129,6 +129,37 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
     document.documentElement.dataset.reduceMotion = String(snapshot.appearance.reduceMotion);
   }, [snapshot]);
 
+  // The desktop process monitor starts and ends detected sessions in the Rust core. A light
+  // three-second check keeps the banner and playtime totals in step without polling full data.
+  useEffect(() => {
+    if (!snapshot || snapshot.mode !== "desktop") return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const current = snapshot.activeSession;
+    const check = async () => {
+      try {
+        const next = await bridge.getActiveSession();
+        if (cancelled) return;
+        const changed =
+          (next?.gameId ?? null) !== (current?.gameId ?? null) ||
+          (next?.startedAt ?? null) !== (current?.startedAt ?? null) ||
+          (next?.source ?? null) !== (current?.source ?? null);
+        if (changed) {
+          await refresh();
+          return;
+        }
+      } catch {
+        // Keep the last snapshot if a single local monitor query fails.
+      }
+      if (!cancelled) timer = window.setTimeout(check, 3000);
+    };
+    timer = window.setTimeout(check, 2500);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [bridge, refresh, snapshot]);
+
   useEffect(() => {
     const onHashChange = () => {
       setPage(pageFromHash(window.location.hash));

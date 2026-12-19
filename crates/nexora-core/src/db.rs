@@ -8,11 +8,18 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::{NexoraError, Result};
 use crate::models::{rfc3339, CachedAccount};
 
-const MIGRATIONS: &[(i64, &str, &str)] = &[(
-    1,
-    "initial",
-    include_str!("../migrations/0001_initial.sql"),
-)];
+const MIGRATIONS: &[(i64, &str, &str)] = &[
+    (
+        1,
+        "initial",
+        include_str!("../migrations/0001_initial.sql"),
+    ),
+    (
+        2,
+        "platform_playtime",
+        include_str!("../migrations/0002_platform_playtime.sql"),
+    ),
+];
 
 /// The single local SQLite seam. Every repository and service borrows this handle.
 #[derive(Clone)]
@@ -199,9 +206,9 @@ mod tests {
     #[test]
     fn migrations_apply_once_and_report_version() {
         let db = Database::open_in_memory().unwrap();
-        assert_eq!(db.schema_version().unwrap(), 1);
+        assert_eq!(db.schema_version().unwrap(), 2);
         db.migrate().unwrap();
-        assert_eq!(db.schema_version().unwrap(), 1);
+        assert_eq!(db.schema_version().unwrap(), 2);
         assert!(db.integrity_check().unwrap());
     }
 

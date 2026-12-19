@@ -496,6 +496,15 @@ pub struct OwnershipReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct PlatformPlaytime {
+    pub platform: String,
+    pub platform_game_id: String,
+    pub playtime_minutes: i64,
+    pub fetched_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct LaunchOutcome {
     pub game_id: String,
     pub installation_id: String,

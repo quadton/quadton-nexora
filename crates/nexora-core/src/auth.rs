@@ -8,6 +8,7 @@ use url::Url;
 use crate::error::{NexoraError, Result};
 use crate::http::{bearer_headers, HttpClient};
 use crate::models::{rfc3339, CachedAccount};
+use crate::preferences::CatalogGame;
 use crate::token_store::{AuthTokens, TokenStore};
 
 fn now_epoch() -> i64 {
@@ -194,6 +195,18 @@ impl CloudContext {
         self.http.get_json(&self.url("/api/v1/auth/me"), &self.authorized_headers()?)
     }
 
+    /// Reads the public discovery catalog from the cloud. The desktop app caches the result
+    /// locally and leaves the catalog empty when the cloud is unreachable.
+    pub fn fetch_catalog(&self) -> Result<Vec<CatalogGame>> {
+        let response = self
+            .http
+            .get_json(&self.url("/api/v1/discovery/games?section=all&limit=100"), &bearer_headers(None))?;
+        let items = response
+            .as_array()
+            .ok_or_else(|| NexoraError::Sync("unexpected discovery catalog response".into()))?;
+        Ok(items.iter().filter_map(CatalogGame::from_cloud).collect())
+    }
+
     pub fn cache_account(&self, db: &crate::db::Database, user: &CloudUser) -> Result<()> {
         db.cache_account(&CachedAccount {
             user_id: user.id.clone(),
@@ -288,5 +301,21 @@ mod tests {
         assert!(cloud.register("pilot@nexora.test", "short", "Pilot", "Desktop", "linux").is_err());
         assert!(cloud.login("pilot@nexora.test", "any", "Desktop", "linux").is_err(), "no token response means failure");
         assert_eq!(http.calls.lock().unwrap().len(), 1, "only valid-shaped login reached transport");
+    }
+
+    #[test]
+    fn discovery_catalog_is_fetched_without_tokens_and_mapped() {
+        let http = FakeHttp::new(vec![json!([{
+            "id": "mosslight", "title": "Mosslight", "summary": "Grow.", "developer": "Studio",
+            "genres": ["Puzzle"], "releaseDate": "2026-05-01", "accentColor": "#98C379", "trendingScore": 12
+        }])]);
+        let store = Arc::new(MemoryTokenStore::default());
+        let cloud = CloudContext::new("https://nexora.test", http.clone(), store).unwrap();
+        let catalog = cloud.fetch_catalog().unwrap();
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0].id, "mosslight");
+        assert_eq!(catalog[0].developer, "Studio");
+        let calls = http.calls.lock().unwrap();
+        assert_eq!(calls[0].0, "https://nexora.test/api/v1/discovery/games?section=all&limit=100");
     }
 }

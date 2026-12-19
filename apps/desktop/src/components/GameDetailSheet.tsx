@@ -594,6 +594,17 @@ export function GameDetailSheet() {
                     <dt>Last played</dt>
                     <dd>{detail.lastPlayedAt ? formatRelative(detail.lastPlayedAt) : "Never"}</dd>
                   </div>
+                  {detail.platformPlaytime?.some((entry) => entry.playtimeMinutes > 0) ? (
+                    <div>
+                      <dt>Platform-reported playtime</dt>
+                      <dd>
+                        {detail.platformPlaytime
+                          .filter((entry) => entry.playtimeMinutes > 0)
+                          .map((entry) => `${formatPlaytime(entry.playtimeMinutes * 60)} (${PLATFORM_SHORT[entry.platform] ?? entry.platform})`)
+                          .join(" · ")}
+                      </dd>
+                    </div>
+                  ) : null}
                 </dl>
                 {detail.platforms.length > 0 ? (
                   <ul className="source-list">

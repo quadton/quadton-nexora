@@ -113,11 +113,20 @@ export interface Tag {
   color: string | null;
 }
 
+export interface PlatformPlaytime {
+  platform: Platform;
+  platformGameId: string;
+  playtimeMinutes: number;
+  fetchedAt: string;
+}
+
 export interface GameDetail extends GameSummary {
   installations: Installation[];
   launchProfiles: LaunchProfile[];
   tags: Tag[];
   collectionIds: string[];
+  /** Official playtime reported by platform APIs (for example Steam GetOwnedGames), kept separate from detected playtime. */
+  platformPlaytime?: PlatformPlaytime[];
 }
 
 export interface Collection {

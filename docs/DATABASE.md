@@ -35,10 +35,10 @@ settings                               account_cache (single row, id = 1)
 | Ownership | `platform_accounts`, `ownerships` | Only official API or explicit labeled verification writes here |
 | Installations | `installations`, `launch_profiles` | **Device-local only**; paths and profiles are never enqueued for sync |
 | Organization | `collections`, `collection_items`, `tags`, `game_tags`, `favorites` | Collections and favorites sync; tags are local |
-| Play activity | `play_sessions`, `playtime_daily` | One active session per game; completed sessions drive totals |
+| Play activity | `play_sessions`, `playtime_daily`, `platform_playtime` | One active session per game; completed sessions drive detected totals. `platform_playtime` (migration 2) stores official API playtime (e.g. Steam `playtime_forever`) separately and is never added to detected playtime |
 | Backlog | `backlog_entries`, `backlog_history` | Statuses: `want_to_play`, `playing`, `paused`, `completed`, `abandoned`, `hundred_percent`. History records transitions |
 | Achievements | `achievements`, `user_achievements` | Schema present; platform sync is not implemented |
-| Wishlist | `wishlist` | Target price, currency, notes, release notification flag, HTTPS store link. In the current Tauri gap, the preview client keeps wishlist data in its own state |
+| Wishlist | `wishlist` | Target price, currency, notes, release notification flag, HTTPS store link. Persisted locally by the desktop shell through `PreferencesService`; device-local and not in the cloud sync contract |
 | Sync | `sync_queue`, `sync_state` | Outbox with one pending row per `(entity_type, entity_id)`, base version, attempts, last error |
 | Community | `themes`, `extensions`, `extension_permissions` | Validated manifests, per-capability grants and revocations |
 | Account cache | `account_cache`, `profile_settings`, `settings` | Profile visibility defaults to `friends`; all share flags default to off |

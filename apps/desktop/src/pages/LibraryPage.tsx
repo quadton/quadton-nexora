@@ -187,13 +187,15 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const previewMode = snapshot.mode === "preview";
+
   const verifySteam = async (event: FormEvent) => {
     event.preventDefault();
     if (steamBusy) return;
     setSteamError(null);
     setSteamResult(null);
-    if (!apiKey.trim() || !steamId.trim()) {
-      setSteamError("Enter both a Steam Web API key and a SteamID64.");
+    if (!steamId.trim() || (previewMode && !apiKey.trim())) {
+      setSteamError(previewMode ? "Enter both a Steam Web API key and a SteamID64." : "Enter your SteamID64 and, on first use, your Steam Web API key.");
       return;
     }
     setSteamBusy(true);
@@ -276,14 +278,18 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
           <div className="scan-platform-head">
             <div>
               <h3 id="steam-verify-title">Verify Steam ownership</h3>
-              <p>Uses Steam’s official IPlayerService/GetOwnedGames endpoint. Your Web API key is held in memory for this request only — never saved, synced, or logged.</p>
+              <p>
+                {snapshot.mode === "preview"
+                  ? "Uses Steam’s official IPlayerService/GetOwnedGames endpoint. Preview keeps this key in memory for this request only and makes no network request."
+                  : "Uses Steam’s official IPlayerService/GetOwnedGames endpoint. After a successful check, your Web API key is saved in Windows Credential Manager (OS keychain) — never in SQLite, logs, or sync. Steam passwords are never requested."}
+              </p>
             </div>
           </div>
           <form className="form-stack" onSubmit={verifySteam}>
             <div className="form-row">
               <div>
                 <label className="field-label" htmlFor="steam-api-key">Steam Web API key</label>
-                <input id="steam-api-key" className="input input-sm" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="32-character key" autoComplete="off" spellCheck={false} disabled={steamBusy} />
+                <input id="steam-api-key" className="input input-sm" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={snapshot.mode === "preview" ? "32-character key" : "32-character key (blank reuses saved key)"} autoComplete="off" spellCheck={false} disabled={steamBusy} />
               </div>
               <div>
                 <label className="field-label" htmlFor="steam-steamid">SteamID64</label>
@@ -295,7 +301,11 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
                 {steamBusy ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}
                 {steamBusy ? "Contacting Steam…" : "Verify ownership"}
               </button>
-              {snapshot.mode === "preview" ? <span className="field-hint" style={{ marginTop: 0 }}>Preview: any key and 17-digit ID links the sample Steam titles. No network request is made.</span> : null}
+              {snapshot.mode === "preview" ? (
+                <span className="field-hint" style={{ marginTop: 0 }}>Preview: any key and 17-digit ID links the sample Steam titles. No network request is made.</span>
+              ) : (
+                <span className="field-hint" style={{ marginTop: 0 }}>Steam-reported playtime is stored separately from detected playtime. Leave the key blank after the first successful check.</span>
+              )}
             </div>
             {steamError ? (
               <div className="callout danger" role="alert">
@@ -566,7 +576,7 @@ export function LibraryPage() {
     try {
       const result = await bridge.launchGame(game.id);
       await refresh();
-      toast(snapshot.mode === "preview" ? `Preview session started (${result.displayCommand}). Nothing was launched on this computer.` : `Launch requested for ${game.title}.`, "success");
+      toast(snapshot.mode === "preview" ? `Preview session started (${result.displayCommand}). Nothing was launched on this computer.` : `Launch requested for ${game.title}. Detected playtime starts when the game process appears.`, "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "The game could not be launched.", "error");
     } finally {

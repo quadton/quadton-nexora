@@ -4,7 +4,7 @@ Nexora is a local-first, cross-platform desktop gaming platform. It unifies the 
 
 Nexora is **not** a storefront. It does not sell games, ship unauthorized copies, bypass DRM, scrape platforms to fake ownership, or replace the original launchers.
 
-> **Status: engineering preview.** The Rust core, cloud API, and React client are implemented and covered by tests. The Tauri desktop shell and several integrations are not finished. Read [Current status and known gaps](#current-status-and-known-gaps) before evaluating or releasing.
+> **Status: Windows desktop source build.** The Rust core, cloud API, React client, and Tauri 2 shell (IPC commands, SQLite store, process monitor, keychain-backed Steam API key, configs, capabilities) are implemented. The shell still has to be compiled and exercised on a real Windows machine — this Linux workspace cannot build GTK/WebKit dependencies. Read [Current status and known gaps](#current-status-and-known-gaps) and [BUILD-WINDOWS.md](BUILD-WINDOWS.md) before evaluating or releasing.
 
 ---
 
@@ -27,28 +27,34 @@ docs/                  Architecture, database, API, development, security, and c
 
 | Area | What was verified | Evidence |
 | --- | --- | --- |
-| Rust core (`nexora-core`) | SQLite migrations, library and ownership separation, launcher command building, session tracker, playtime aggregation, sync outbox/conflict rules, theme validation, extension runtime limits | `cargo test -p nexora-core -- --test-threads=1` → **66 passed** |
+| Rust core (`nexora-core`) | SQLite migrations (incl. separate official platform playtime), library and ownership separation, launcher command building, session tracker, playtime aggregation, sync outbox/conflict rules, profile/preferences/wishlist, keychain credential vault seam, catalog cache, theme validation, extension runtime limits | `cargo test -p nexora-core -- --test-threads=1` → **79 passed** |
 | Cloud API (`services/cloud`) | Auth, device sessions, sync push/pull, social privacy, discovery, registry, migrations | `pytest -q` → **26 passed, 4 warnings** (SQLite test database) |
 | Web client | All nine pages, auth, command palette, dialogs, theme switching, light/dark modes, responsive layout at 390 / 820 / 1440 px | `tsc --noEmit` clean; `vitest run` → **68 passed** in 9 files; `vite build` succeeds; browser pass in dark and light themes |
-| Brand | Procedural feather SVG and icon set generated from one source | `assets/branding/`, `apps/desktop/public/branding/`, `apps/desktop/src-tauri/icons/` |
+| Brand | Rebuilt feather logo (plum + acid lime on dark) with SVG app icon, small icon, monochrome light/dark, on-dark/on-light tiles, vector NEXORA wordmark, PNG exports, and Windows `.ico`/`.icns` icons | `assets/branding/`, `apps/desktop/public/branding/`, `apps/desktop/src-tauri/icons/`; `node scripts/generate-brand-assets.mjs`; `npx tauri icon` |
 | Backend live process | Not verified. Only the test client against the test database ran. | — |
 
 ### Implemented but **not compiled or verified here**
 
-- **Tauri 2 shell** (`apps/desktop/src-tauri`): `src/lib.rs` is still a placeholder `run()` with no IPC commands. The React client therefore runs through `DemoBridge` (localStorage preview data) in a browser. `TauriBridge` defines the 29 intended IPC command names, but no Rust command handlers exist yet. A native build needs GTK/WebKit/DBus development libraries (`glib-2.0.pc`, `webkit2gtk-4.1`, `libdbus-1-dev`) that are not installed in this environment, and package installation was not permitted.
-- **Platform integrations**: Steam has real local manifest parsing and an official `IPlayerService/GetOwnedGames` client, and Epic/GOG have local detection adapters in `nexora-core`. These were exercised with fixtures only, never with real installed games or live platform accounts. Xbox, Ubisoft Connect, EA app, and Battle.net use an honest `UnavailableAdapter`.
+- **Tauri 2 shell** (`apps/desktop/src-tauri`): wired with `tauri.conf.json`, a minimal `core:default` capability for the `main` window, 30 explicit IPC commands (including `get_active_session`) that call `nexora-core`, a background process-monitor thread, a keychain-backed Steam Web API key vault, and Windows Credential Manager cloud tokens. The React app selects `TauriBridge` when `window.__TAURI_INTERNALS__` exists and uses `DemoBridge` only in the browser preview (labeled **Preview build**). Cross-checked against cached Tauri 2.13.1 / tauri-macros 2.8.1 sources and the CLI config schema. **The shell has not been compiled**: a native build needs GTK/WebKit/DBus development libraries (`glib-2.0.pc`, `webkit2gtk-4.1`, `libdbus-1-dev`) unavailable in this Linux container. See [BUILD-WINDOWS.md](BUILD-WINDOWS.md).
+- **Platform integrations**: Steam has real local manifest parsing (`libraryfolders.vdf`, `appmanifest_*.acf`) and an official `IPlayerService/GetOwnedGames` client; Epic/GOG have local detection adapters. These were exercised with fixtures only, never with real installed games or live platform accounts. Xbox, Ubisoft Connect, EA app, and Battle.net use an honest `UnavailableAdapter`.
 - **Cloud runtime**: PostgreSQL 17 and the Docker images were not started here. The cloud test suite uses SQLite. Real JWT/refresh-token flows and sync between two devices were not exercised over a network.
 
 ### Not implemented
 
-- Tauri IPC command handlers, Tauri configuration (`tauri.conf.json`), capabilities, background process monitor loop, and native installers/bundles.
-- React + TypeScript UI-extension SDK package and shared API-contract package (`packages/extension-sdk`, `packages/contracts`). The extension runtime and a WAT sample extension exist in Rust.
+- Native Windows build, installers, code signing, auto-updater, and installer-level default cloud URL (set `NEXORA_CLOUD_URL` at runtime; defaults to `http://127.0.0.1:8000`).
+- React + TypeScript UI-extension SDK package and shared API-contract package (`packages/extension-sdk`, `packages/contracts`). The extension runtime and a WAT sample extension exist in Rust, but no extensions are bundled or installable through the desktop UI yet.
 - Compiled `extension.wasm` sample. The runtime accepts WAT/WebAssembly and the bundled `extensions/playtime-pulse/extension.wat` is validated by Rust tests.
 - Community repository browsing, friend requests/accept in the client, real price history/regional pricing, object storage for artwork/backups, and achievement synchronization from platforms. These screens state their limits in the UI.
 - Personal backlog goals and backup/restore UI (database backup exists in Rust core as `Database::backup_to`).
 - Performance benchmarks on real Windows, Linux, and macOS machines. No performance claims are made.
 
+## Windows desktop build
+
+See [BUILD-WINDOWS.md](BUILD-WINDOWS.md) for prerequisites, exact PowerShell commands (`npm run tauri dev`, `npm run tauri build`), runtime environment variables, and a manual QA checklist.
+
 ## Quick start (browser preview)
+
+This browser-only mode is for UI review; it uses `DemoBridge` with clearly labeled sample data and is not the desktop data path.
 
 Requirements: Node.js 22+ and npm. This runs the full interface with clearly labeled sample data stored only in `localStorage` under `nexora.preview.v2`. Nothing is uploaded and no game is launched.
 
@@ -104,7 +110,7 @@ npx vite build
 - **Palette (60–30–10):** Obsidian `#141419` dominant, Royal Plum `#60466F` secondary, Acid Lime `#C5F36A` accent. Dark is the default; Nexora Daybreak is a complete light theme.
 - **Type:** Sora (display), Manrope (body), Geist Mono (data), bundled locally through Fontsource.
 - **Tokens:** CSS custom properties named `--nx-*`, set through CSSOM only — never by injecting stylesheet text.
-- **Logo:** hand-built vector feather in `assets/branding/nexora-feather.svg`, with monochrome, on-light, on-dark, small-size, app-icon, and NEXORA wordmark variants. Regenerate exports with `node scripts/generate-brand-assets.mjs`.
+- **Logo:** rebuilt from the supplied plum/acid-lime feather reference in `assets/branding/nexora-feather.svg`, with monochrome, on-light, on-dark, small-size, app-icon, and vector NEXORA wordmark variants. Regenerate exports with `node scripts/generate-brand-assets.mjs`; regenerate Tauri `.ico`/`.icns` icons with `npx tauri icon assets/branding/exports/nexora-icon-1024.png` from `apps/desktop`.
 - **Artwork:** original procedural inline-SVG posters (`GameArtwork.tsx`), with no external image requests.
 
 ## Documentation
@@ -112,6 +118,7 @@ npx vite build
 - [Architecture](docs/ARCHITECTURE.md) — modules, seams, local/cloud split, decisions
 - [Database](docs/DATABASE.md) — local SQLite schema, cloud schema, ERD, sync fields
 - [API](docs/API.md) — cloud endpoints and sync contract
+- [Windows build](BUILD-WINDOWS.md) — Windows prerequisites, build/run commands, runtime behavior, QA checklist
 - [Development](docs/DEVELOPMENT.md) — setup, native prerequisites, test commands, CI
 - [Security](docs/SECURITY.md) — threat model, token handling, sandbox, reporting
 - [Contributing](docs/CONTRIBUTING.md) — workflow and rules

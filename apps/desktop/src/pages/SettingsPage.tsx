@@ -351,9 +351,13 @@ export function SettingsPage() {
               <div><dt>Interface</dt><dd>Tauri 2 + React + TypeScript</dd></div>
               <div><dt>Core</dt><dd>Rust · SQLite · Wasmtime</dd></div>
               <div><dt>Active theme</dt><dd>{snapshot.activeTheme.name} v{snapshot.activeTheme.version}</dd></div>
-              <div><dt>Theme updated</dt><dd>{formatDate(snapshot.profile.updatedAt)}</dd></div>
+              <div><dt>Profile updated</dt><dd>{formatDate(snapshot.profile.updatedAt)}</dd></div>
             </dl>
-            <p className="field-hint" style={{ marginTop: 12 }}>Native bundles must be built on each target operating system. In this hosted preview the interface runs against local preview data, not the Rust core.</p>
+            <p className="field-hint" style={{ marginTop: 12 }}>
+              {snapshot.mode === "preview"
+                ? "Native bundles must be built on each target operating system. In this browser preview the interface runs against local preview data, not the Rust core."
+                : "This desktop build runs against the Rust core and its local SQLite database on this PC. Platform scans, ownership checks, and launching happen locally."}
+            </p>
           </section>
 
           {snapshot.mode === "preview" ? (

@@ -295,7 +295,11 @@ export function DiscoverPage() {
       <div className="callout discover-note">
         <Compass size={15} aria-hidden="true" />
         <span>
-          <strong>Not a storefront.</strong> Nexora never sells or distributes games. Catalog entries are sample editorial data in this build, and store links only appear when you add or a data source provides an official URL.
+          <strong>Not a storefront.</strong> Nexora never sells or distributes games.{" "}
+          {snapshot.mode === "preview"
+            ? "Catalog entries are sample editorial data in this browser preview."
+            : "Catalog entries come from your Nexora cloud discovery service when it is reachable; the desktop app bundles no catalog rows."}{" "}
+          Store links only appear when you add or a data source provides an official URL.
         </span>
       </div>
 
@@ -321,7 +325,7 @@ export function DiscoverPage() {
         <div>
           <h2 className="section-title" id="catalog-heading">{TAB_LABELS[tab]}</h2>
           <p className="section-sub">
-            {tab === "for-you" ? "Local genre matching — no library data leaves this device." : tab === "upcoming" ? "Announced releases, soonest first." : tab === "recent" ? "Newest releases in the sample catalog." : "What players are looking at right now."}
+            {tab === "for-you" ? "Local genre matching — no library data leaves this device." : tab === "upcoming" ? "Announced releases, soonest first." : tab === "recent" ? (snapshot.mode === "preview" ? "Newest releases in the sample catalog." : "Newest releases in the cloud catalog.") : "What players are looking at right now."}
           </p>
         </div>
         <span className="faint discover-count">{entries.length} {entries.length === 1 ? "game" : "games"}</span>
@@ -330,9 +334,18 @@ export function DiscoverPage() {
       {entries.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon"><Sparkles size={20} aria-hidden="true" /></div>
-          <h3>Nothing matches this mix</h3>
-          <p>Try another section or clear the genre filter. For you recommendations exclude games that are already in your library.</p>
-          <button type="button" className="btn btn-secondary" onClick={() => { setGenre("all"); setTab("trending"); }}>Show trending games</button>
+          {snapshot.mode === "desktop" && snapshot.catalog.length === 0 ? (
+            <>
+              <h3>No catalog entries yet</h3>
+              <p>The discovery catalog is served by your Nexora cloud service and none is cached on this device right now. Your library, backlog, and wishlist still work offline.</p>
+            </>
+          ) : (
+            <>
+              <h3>Nothing matches this mix</h3>
+              <p>Try another section or clear the genre filter. For you recommendations exclude games that are already in your library.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => { setGenre("all"); setTab("trending"); }}>Show trending games</button>
+            </>
+          )}
         </div>
       ) : (
         <div className="discover-grid">

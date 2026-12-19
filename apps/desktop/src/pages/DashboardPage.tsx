@@ -276,7 +276,7 @@ function PulseWidget() {
               <span className="pulse-kicker">Widget output</span>
               <strong className="pulse-headline">{result.output.headline}</strong>
               <span className="pulse-sub">
-                {result.output.libraryLinked ? "Library data is linked." : "Library is not linked."} {snapshot.mode === "preview" ? "Preview result mirrors the bundled sample extension." : "Returned by the bundled Wasm module."}
+                {result.output.libraryLinked ? "Library data is linked." : "Library is not linked."} {snapshot.mode === "preview" ? "Preview result mirrors the bundled sample extension." : "Returned by the extension's sandboxed Wasm module."}
               </span>
             </>
           ) : (

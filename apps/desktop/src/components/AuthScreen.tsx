@@ -81,7 +81,7 @@ export function AuthScreen({ bridge, mode, onDone }: AuthScreenProps) {
             </li>
           </ul>
         </div>
-        <p className="auth-foot">Quadton Nexora · Desktop preview</p>
+        <p className="auth-foot">Quadton Nexora · {mode === "preview" ? "Desktop preview" : "Windows desktop"}</p>
       </section>
 
       <section className="auth-panel" aria-labelledby="auth-title">
