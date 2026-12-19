@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::adapters::{DiscoveryContext, PlatformAdapter};
+use crate::adapters::{is_safe_relative_path, DiscoveryContext, PlatformAdapter};
 use crate::error::Result;
 use crate::models::{
     Capability, CapabilityLevel, CapabilityMatrix, DetectedInstallation, DiscoveredGame, Platform, PlatformDescriptor,
@@ -20,10 +20,10 @@ impl GogAdapter {
     fn roots(ctx: &DiscoveryContext) -> Vec<PathBuf> {
         let mut candidates = ctx.extra_roots.clone();
         // NEXORA_GOG_ROOTS uses the platform path separator, so a folder list can be supplied by tests or users.
-        if let Some(raw) = ctx.env.get("NEXORA_GOG_ROOTS") {
+        if let Some(raw) = ctx.env_var("NEXORA_GOG_ROOTS") {
             candidates.extend(std::env::split_paths(raw));
         }
-        if let Some(program_files) = ctx.env.get("ProgramFiles(x86)") {
+        if let Some(program_files) = ctx.env_var("ProgramFiles(x86)") {
             candidates.push(PathBuf::from(program_files).join("GOG Galaxy").join("Games"));
         }
         candidates.into_iter().filter(|p| p.is_dir()).collect()
@@ -69,7 +69,7 @@ impl GogAdapter {
                             .find(|p| p.to_lowercase().ends_with(".exe"))
                     })
             })
-            .filter(|p| !p.contains("..") && !Path::new(p).is_absolute())
+            .filter(|p| is_safe_relative_path(p))
             .map(|p| install_dir.join(p))
             .filter(|p| p.is_file());
         Some(DiscoveredGame {

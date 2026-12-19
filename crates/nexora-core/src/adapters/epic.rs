@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::adapters::{DiscoveryContext, PlatformAdapter};
+use crate::adapters::{is_safe_relative_path, DiscoveryContext, PlatformAdapter};
 use crate::error::Result;
 use crate::models::{
     Capability, CapabilityLevel, CapabilityMatrix, DetectedInstallation, DiscoveredGame, Platform, PlatformDescriptor,
@@ -18,7 +18,7 @@ pub struct EpicAdapter;
 impl EpicAdapter {
     fn manifest_dirs(ctx: &DiscoveryContext) -> Vec<PathBuf> {
         let mut candidates: Vec<PathBuf> = ctx.extra_roots.clone();
-        if let Some(program_data) = ctx.env.get("PROGRAMDATA") {
+        if let Some(program_data) = ctx.env_var("PROGRAMDATA") {
             candidates.push(
                 PathBuf::from(program_data).join("Epic").join("EpicGamesLauncher").join("Data").join("Manifests"),
             );
@@ -57,7 +57,7 @@ impl EpicAdapter {
         let launch_executable = value
             .get("LaunchExecutable")
             .and_then(Value::as_str)
-            .filter(|p| !p.contains("..") && !Path::new(p).is_absolute());
+            .filter(|p| is_safe_relative_path(p));
         let executable = launch_executable.map(|rel| install_path.join(rel)).filter(|p| p.is_file());
         Some(DiscoveredGame {
             platform: Platform::Epic,

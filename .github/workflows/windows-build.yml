@@ -1,0 +1,63 @@
+name: Windows Build
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build:
+    name: Windows installers
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Build Tauri app (MSI and NSIS)
+        working-directory: apps/desktop
+        run: npm run tauri build
+        env:
+          CI: "true"
+
+      - name: Upload MSI installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: quadton-nexora-windows-msi
+          path: target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+      - name: Upload NSIS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: quadton-nexora-windows-nsis
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

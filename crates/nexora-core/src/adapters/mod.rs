@@ -5,7 +5,7 @@ pub mod unavailable;
 pub mod vdf;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use crate::error::{NexoraError, Result};
@@ -27,21 +27,56 @@ pub struct DiscoveryContext {
 
 impl DiscoveryContext {
     pub fn from_env() -> Self {
-        let home_dir = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."));
+        // Windows environments can carry HOME from a Unix shell and variables with non-Unicode
+        // values. Prefer USERPROFILE there and skip unreadable variables instead of panicking.
+        let home_dir = if cfg!(windows) {
+            std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+        } else {
+            std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
+        }
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
         Self {
             home_dir,
-            env: std::env::vars().collect(),
+            env: std::env::vars_os()
+                .filter_map(|(key, value)| {
+                    Some((key.into_string().ok()?, value.into_string().ok()?))
+                })
+                .collect(),
             extra_roots: Vec::new(),
         }
+    }
+
+    /// Windows environment variable names are case-insensitive; match them that way on every OS.
+    pub fn env_var(&self, key: &str) -> Option<&str> {
+        self.env
+            .get(key)
+            .map(String::as_str)
+            .or_else(|| {
+                self.env
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(key))
+                    .map(|(_, value)| value.as_str())
+            })
     }
 
     pub fn with_extra_roots(mut self, roots: Vec<PathBuf>) -> Self {
         self.extra_roots = roots;
         self
     }
+}
+
+/// Rejects install-relative paths that could escape the installation folder. On Windows this
+/// also rejects root-relative (`\foo`) and drive-relative (`C:foo`) paths that `Path::join`
+/// would resolve outside the installation directory.
+pub(crate) fn is_safe_relative_path(value: &str) -> bool {
+    if value.trim().is_empty() || value.contains("..") {
+        return false;
+    }
+    let path = Path::new(value);
+    !path.is_absolute()
+        && !path.has_root()
+        && !path.components().any(|part| matches!(part, Component::Prefix(_)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

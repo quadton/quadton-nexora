@@ -36,16 +36,16 @@ impl SteamAdapter {
     fn roots(ctx: &DiscoveryContext) -> Vec<PathBuf> {
         let mut candidates = Vec::new();
         candidates.extend(ctx.extra_roots.iter().cloned());
-        if let Some(root) = ctx.env.get("NEXORA_STEAM_ROOT") {
+        if let Some(root) = ctx.env_var("NEXORA_STEAM_ROOT") {
             candidates.push(PathBuf::from(root));
         }
         candidates.push(ctx.home_dir.join(".steam").join("steam"));
         candidates.push(ctx.home_dir.join(".local").join("share").join("Steam"));
         candidates.push(ctx.home_dir.join("Library").join("Application Support").join("Steam"));
-        if let Some(program_files) = ctx.env.get("ProgramFiles(x86)") {
+        if let Some(program_files) = ctx.env_var("ProgramFiles(x86)") {
             candidates.push(PathBuf::from(program_files).join("Steam"));
         }
-        if let Some(program_files) = ctx.env.get("ProgramFiles") {
+        if let Some(program_files) = ctx.env_var("ProgramFiles") {
             candidates.push(PathBuf::from(program_files).join("Steam"));
         }
         let mut seen = BTreeSet::new();

@@ -214,6 +214,14 @@ impl SessionTracker {
 }
 
 fn normalize_path(path: &str) -> String {
+    // Windows process and installation paths can use the verbatim prefix (`\\?\C:\...`).
+    let path = if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(plain) = path.strip_prefix(r"\\?\") {
+        plain.to_string()
+    } else {
+        path.to_string()
+    };
     path.replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
@@ -333,6 +341,13 @@ mod tests {
         let report = playtime.report(t + Duration::minutes(20)).unwrap();
         assert_eq!(report.summary.total_seconds, 600);
         assert_eq!(report.summary.tracked_sessions, 1);
+    }
+
+    #[test]
+    fn windows_verbatim_and_backslash_paths_are_normalized() {
+        assert_eq!(normalize_path(r"\\?\C:\Games\Aurora"), "c:/games/aurora");
+        assert_eq!(normalize_path(r"C:\Games\Aurora\"), "c:/games/aurora");
+        assert_eq!(normalize_path(r"\\?\UNC\server\share\Game"), "//server/share/game");
     }
 
     #[test]

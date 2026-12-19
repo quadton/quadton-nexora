@@ -1,6 +1,6 @@
 # Build and run Quadton Nexora on Windows
 
-This workspace cannot compile the native Tauri shell (the Linux container lacks `glib-2.0.pc`, GTK, WebKitGTK, and DBus headers). Build and test the shell on a real Windows machine with the steps below.
+This Linux workspace cannot compile the native Tauri shell (it lacks `glib-2.0.pc`, GTK, WebKitGTK, and DBus headers). GitHub Actions builds the Windows installers on `windows-latest` through `.github/workflows/windows-build.yml` on pushes to `main` and on manual dispatch, and uploads the `.msi` and NSIS `-setup.exe` as artifacts. To build locally, use a real Windows machine with the steps below.
 
 ## Prerequisites
 
@@ -69,11 +69,11 @@ cd apps\desktop
 npm run tauri build
 ```
 
-Expected output:
+Expected output (Cargo uses the workspace root `target` folder because `apps\desktop\src-tauri` is a member of the root Cargo workspace):
 
-- `apps\desktop\src-tauri\target\release\bundle\msi\Quadton Nexora_0.1.0_x64_en-US.msi`
-- `apps\desktop\src-tauri\target\release\bundle\nsis\Quadton Nexora_0.1.0_x64-setup.exe`
-- `apps\desktop\src-tauri\target\release\nexora-desktop.exe` (portable executable built by Cargo)
+- `target\release\bundle\msi\Quadton Nexora_0.1.0_x64_en-US.msi`
+- `target\release\bundle\nsis\Quadton Nexora_0.1.0_x64-setup.exe`
+- `target\release\nexora-desktop.exe` (portable executable built by Cargo)
 
 `NEXORA_CLOUD_URL` is read at runtime, not compiled in. The installed app uses `http://127.0.0.1:8000` unless you start it with `NEXORA_CLOUD_URL` set, for example:
 
