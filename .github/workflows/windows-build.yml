@@ -6,13 +6,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows-build:
     name: Windows installers
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      RELEASE_TAG: v0.1.0-alpha.1
+      RELEASE_NAME: Quadton Nexora v0.1.0-alpha.1
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -48,6 +51,38 @@ jobs:
         env:
           CI: "true"
 
+      - name: Stage installers and generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msi = @(Get-ChildItem -Path "target/release/bundle/msi" -Filter "*.msi" -File -ErrorAction SilentlyContinue)
+          $exe = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*-setup.exe" -File -ErrorAction SilentlyContinue)
+          if ($msi.Count -eq 0) {
+            throw "No MSI installer found in target/release/bundle/msi (expected *.msi)."
+          }
+          if ($exe.Count -eq 0) {
+            throw "No NSIS installer found in target/release/bundle/nsis (expected *-setup.exe)."
+          }
+          if ($msi.Count -gt 1) {
+            throw "Expected exactly one MSI installer, found $($msi.Count): $($msi.Name -join ', ')"
+          }
+          if ($exe.Count -gt 1) {
+            throw "Expected exactly one NSIS installer, found $($exe.Count): $($exe.Name -join ', ')"
+          }
+          New-Item -ItemType Directory -Path "release" -Force | Out-Null
+          Copy-Item -Path $msi[0].FullName -Destination "release/"
+          Copy-Item -Path $exe[0].FullName -Destination "release/"
+          $lines = @()
+          foreach ($file in @($msi[0], $exe[0])) {
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $($file.Name)"
+          }
+          Set-Content -Path "release/SHA256SUMS.txt" -Value $lines -Encoding ascii
+          Write-Host "Staged installers:"
+          Get-ChildItem -Path "release" -File | ForEach-Object { Write-Host "  $($_.Name) ($($_.Length) bytes)" }
+          Write-Host "SHA256SUMS.txt:"
+          Get-Content -Path "release/SHA256SUMS.txt"
+
       - name: Upload MSI installer
         uses: actions/upload-artifact@v4
         with:
@@ -61,3 +96,69 @@ jobs:
           name: quadton-nexora-windows-nsis
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:RELEASE_TAG
+          $title = $env:RELEASE_NAME
+          $notes = @(
+            'Quadton Nexora v0.1.0-alpha.1 - alpha preview'
+            ''
+            'This is an early alpha preview of the Quadton Nexora Windows desktop app.'
+            ''
+            '- Alpha preview: features may be incomplete and change without notice.'
+            '- Unsigned installers: Windows SmartScreen will warn when you run them. Choose "More info" > "Run anyway" only if you trust this source.'
+            '- Windows x64 only (x86_64-pc-windows-msvc).'
+            '- The app works offline with a local SQLite database. Cloud sync is optional.'
+            ''
+            'Files:'
+            '- MSI installer (*.msi)'
+            '- NSIS setup installer (*-setup.exe)'
+            '- SHA256SUMS.txt (SHA-256 checksums of both installers)'
+            ''
+            'Verify a download in PowerShell:'
+            '  Get-FileHash .\<installer-file> -Algorithm SHA256'
+          ) -join "`n"
+          Set-Content -Path "release/RELEASE_NOTES.md" -Value $notes -Encoding utf8
+
+          $assets = @(
+            (Get-ChildItem -Path "release" -Filter "*.msi" -File).FullName
+            (Get-ChildItem -Path "release" -Filter "*-setup.exe" -File).FullName
+            (Join-Path (Get-Location) "release/SHA256SUMS.txt")
+          )
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -Path $asset -PathType Leaf)) {
+              throw "Missing release asset: $asset"
+            }
+          }
+
+          gh release view $tag 2>$null | Out-Null
+          $exists = ($LASTEXITCODE -eq 0)
+          if ($exists) {
+            Write-Host "Release $tag already exists. Updating it."
+            gh release edit $tag --title $title --prerelease --notes-file "release/RELEASE_NOTES.md"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to update release $tag." }
+            $oldAssets = @(gh release view $tag --json assets --jq ".assets[].name")
+            if ($LASTEXITCODE -ne 0) { throw "Failed to list assets for release $tag." }
+            foreach ($name in $oldAssets) {
+              if (-not [string]::IsNullOrWhiteSpace($name)) {
+                Write-Host "Removing old asset $name"
+                gh release delete-asset $tag $name --yes
+                if ($LASTEXITCODE -ne 0) { throw "Failed to delete old asset $name from release $tag." }
+              }
+            }
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Failed to upload assets to release $tag." }
+          } else {
+            Write-Host "Release $tag does not exist. Creating it."
+            gh release create $tag @assets --title $title --prerelease --notes-file "release/RELEASE_NOTES.md" --target "$env:GITHUB_SHA"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create release $tag." }
+          }
+          Write-Host "Release $tag is ready:"
+          gh release view $tag --json tagName,name,isPrerelease,url,assets --jq "{tag: .tagName, name: .name, prerelease: .isPrerelease, url: .url, assets: [.assets[].name]}"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to read back release $tag." }
