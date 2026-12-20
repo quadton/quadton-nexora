@@ -42,7 +42,7 @@ export function SteamKeyCard() {
               Connect Steam for owned games (optional)
             </h2>
             <p className="panel-sub">
-              Installed games already show in your Library. Connect Steam in Settings to add owned games and Steam playtime without a Web API key or a
+              Installed games already show in your Library. Connect Steam in Settings to add owned games and Steam play time. You do not need a key or a
               public profile. Sign-in opens in its own window, is read-only, and stays on this PC.
             </p>
           </div>

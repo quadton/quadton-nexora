@@ -14,7 +14,7 @@ const PROFILE_ENTITY_ID: &str = "profile";
 /// avatar 256x256, banner 1024x512.
 pub const MAX_AVATAR_BYTES: usize = 512 * 1024;
 pub const MAX_BANNER_BYTES: usize = 1024 * 1024;
-const IMAGE_SIZE_MESSAGE: &str = "the image is too large; the avatar can be up to 512 KB and the banner up to 1 MB";
+const IMAGE_SIZE_MESSAGE: &str = "The image is too large. Use an image up to 512 KB for a profile picture or up to 1 MB for a banner.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileImageKind {

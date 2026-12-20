@@ -131,7 +131,7 @@ function GameListRow({
           <strong>{game.title}</strong>
           <span className="game-list-sub">
             <PlatformBadges presences={game.platforms} />
-            <span>{[game.genres.slice(0, 2).join(" · "), game.developer].filter(Boolean).join(" — ") || "No metadata yet"}</span>
+            <span>{[game.genres.slice(0, 2).join(" · "), game.developer].filter(Boolean).join(" — ") || "No details yet"}</span>
           </span>
         </span>
       </button>
@@ -175,7 +175,7 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
       const report = await bridge.scanPlatform(platform);
       setReports((current) => ({ ...current, [platform]: report }));
       await refresh();
-      toast(`Scan finished: ${report.installations} installed ${report.installations === 1 ? "title" : "titles"} found.`, "success");
+      toast(`Scan finished. ${report.installations} installed ${report.installations === 1 ? "game" : "games"} found.`, "success");
     } catch (error) {
       setErrors((current) => ({ ...current, [platform]: error instanceof Error ? error.message : "Scan failed." }));
     } finally {
@@ -190,7 +190,7 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Platforms & scans"
-      description="See exactly what each integration can do on this device. Nothing is scraped, and no platform password is ever requested."
+      description="See what each platform can do on this PC. Nexora never reads other apps' data secretly, and never asks for a platform password."
       footer={
         <button type="button" className="btn btn-secondary" onClick={onClose}>
           Done
@@ -223,13 +223,13 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
                 ) : (
                   <span className="field-hint" style={{ marginTop: 0 }}>Not available in this release.</span>
                 )}
-                {descriptor.integrationStatus === "local_only" ? <span className="field-hint" style={{ marginTop: 0 }}>Installed titles only. Ownership cannot be verified for this platform.</span> : null}
+                {descriptor.integrationStatus === "local_only" ?                   <span className="field-hint" style={{ marginTop: 0 }}>Nexora can find installed games for this platform. It cannot check owned games.</span> : null}
               </div>
               {report ? (
                 <div className="callout accent scan-result" role="status">
                   <Info size={15} aria-hidden="true" />
                   <span>
-                    <strong>{report.discovered} titles</strong> seen, <strong>{report.installations} installations</strong> detected.
+                    <strong>{report.discovered} games</strong> found. <strong>{report.installations}</strong> are installed.
                     {report.warnings.length ? ` ${report.warnings.join(" ")}` : ""}
                   </span>
                 </div>
@@ -249,9 +249,8 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
             <div>
               <h3 id="steam-verify-title">Steam owned games (optional)</h3>
               <p>
-                Installed Steam games appear from the local scan without a key. A Steam Web API key is optional: it adds owned games and official Steam
-                playtime through Steam’s official IPlayerService/GetOwnedGames endpoint. The key is read-only, never asks for your Steam password, and
-                is saved in Windows Credential Manager — never in SQLite, logs, or sync.
+                Installed Steam games appear from the scan on this PC without a key. Connect Steam to add owned games and Steam play time. A Steam key
+                is an optional other way. The key is read-only, never asks for your Steam password, and stays safe on this PC — never in logs or sync.
               </p>
             </div>
             <span className="badge badge-plum">Optional</span>
@@ -265,9 +264,9 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
                 navigate("settings");
               }}
             >
-              <KeyRound size={14} aria-hidden="true" /> Open Steam key setup
+              <KeyRound size={14} aria-hidden="true" /> Open Steam setup
             </button>
-            <span className="field-hint" style={{ marginTop: 0 }}>Settings &gt; Steam has the short 3-step guide for the key and SteamID64.</span>
+            <span className="field-hint" style={{ marginTop: 0 }}>Settings &gt; Steam has a short 3-step guide.</span>
           </div>
         </section>
       </div>
@@ -297,7 +296,7 @@ function AddGameDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     if (!executablePath.trim() && !launchUri.trim()) {
-      setError("Provide an executable path or a supported launch URI.");
+      setError("Enter a game file or a launch link.");
       return;
     }
     setBusy(true);
@@ -309,7 +308,7 @@ function AddGameDialog({ onClose }: { onClose: () => void }) {
           executablePath: executablePath.trim() || undefined,
           launchUri: launchUri.trim() || undefined,
         }),
-      { success: `${title.trim()} was added to your library. Ownership stays unverified.` },
+      { success: `${title.trim()} was added to your library. It stays unverified.` },
     );
     setBusy(false);
     if (result !== null) onClose();
@@ -320,7 +319,7 @@ function AddGameDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Add a game by hand"
-      description="For games you own outside connected platforms. Manual entries are labeled unverified and never claim platform ownership."
+      description="For games you own outside connected platforms. Hand-added games are marked unverified and never claim to come from a platform."
       footer={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>Cancel</button>
@@ -339,19 +338,19 @@ function AddGameDialog({ onClose }: { onClose: () => void }) {
         <div>
           <label className="field-label" htmlFor="manual-path">Installation folder</label>
           <input id="manual-path" className="input mono" value={installPath} onChange={(event) => setInstallPath(event.target.value)} placeholder="/home/you/Games/My Game" spellCheck={false} disabled={busy} />
-          <p className="field-hint">Stored only on this device and never synced. Other devices will not see this path.</p>
+          <p className="field-hint">Saved only on this PC and never synced. Other devices will not see this folder.</p>
         </div>
         <div className="form-row">
           <div>
-            <label className="field-label" htmlFor="manual-exe">Executable path <span className="faint">(optional)</span></label>
+            <label className="field-label" htmlFor="manual-exe">Game file <span className="faint">(optional)</span></label>
             <input id="manual-exe" className="input mono" value={executablePath} onChange={(event) => setExecutablePath(event.target.value)} placeholder="/home/you/Games/My Game/game" spellCheck={false} disabled={busy} />
           </div>
           <div>
-            <label className="field-label" htmlFor="manual-uri">Launch URI <span className="faint">(optional)</span></label>
+            <label className="field-label" htmlFor="manual-uri">Launch link <span className="faint">(optional)</span></label>
             <input id="manual-uri" className="input mono" value={launchUri} onChange={(event) => setLaunchUri(event.target.value)} placeholder="steam://rungameid/…" spellCheck={false} disabled={busy} />
           </div>
         </div>
-        <p className="field-hint">Only Steam, Epic Games, and GOG launch URI schemes are accepted. Direct executables are started without a shell, so shell syntax is never interpreted.</p>
+        <p className="field-hint">Only Steam, Epic Games, and GOG launch links are accepted. Nexora starts game files directly, so command text is never run.</p>
         {error ? (
           <div className="field-error" role="alert">
             <CircleAlert size={15} aria-hidden="true" /> {error}
@@ -390,7 +389,7 @@ function NewCollectionDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="New collection"
-      description="Collections are for your own organization. Adding a game never changes its ownership verification."
+      description="Collections are for your own organization. Adding a game never changes whether you own it."
       footer={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>Cancel</button>
@@ -523,9 +522,9 @@ export function LibraryPage() {
     if (launchingId) return;
     setLaunchingId(game.id);
     try {
-      const result = await bridge.launchGame(game.id);
+      await bridge.launchGame(game.id);
       await refresh();
-      toast(snapshot.mode === "preview" ? `Preview session started (${result.displayCommand}). Nothing was launched on this computer.` : `Launch requested for ${game.title}. Detected playtime starts when the game process appears.`, "success");
+      toast(snapshot.mode === "preview" ? "Preview session started. Nothing was launched on this PC." : `Launch requested for ${game.title}. Play time starts when the game opens.`, "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "The game could not be launched.", "error");
     } finally {
@@ -546,7 +545,7 @@ export function LibraryPage() {
       <header className="page-header">
         <div className="page-header-copy">
           <h1 className="page-title">Library</h1>
-          <p className="page-desc">Installed games from this PC plus any owned games from an optional Steam key, kept as separate facts. {snapshot.games.length} games in your library.</p>
+          <p className="page-desc">Games installed on this PC and owned games from Steam if you connect it. These are kept separate. {snapshot.games.length} games in your library.</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={() => setScanOpen(true)}>
@@ -562,11 +561,11 @@ export function LibraryPage() {
         <div className="empty-state">
           <div className="empty-icon"><ListChecks size={20} aria-hidden="true" /></div>
           <h3>No games in your library yet</h3>
-          <p>Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime.</p>
+          <p>Games installed on this PC show up here. Connect Steam only if you want owned games and Steam play time.</p>
           <div className="empty-actions">
             <button type="button" className="btn btn-primary" onClick={() => setScanOpen(true)}>Scan platforms</button>
             <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(true)}>Add a game</button>
-            <button type="button" className="btn btn-ghost" onClick={() => navigate("settings")}>Steam key (optional)</button>
+            <button type="button" className="btn btn-ghost" onClick={() => navigate("settings")}>Connect Steam</button>
           </div>
         </div>
       ) : (
@@ -574,16 +573,16 @@ export function LibraryPage() {
           <div className="callout library-sources" role="status">
             <Info size={15} aria-hidden="true" />
             <span>
-              <strong>Installed games</strong> come from local Steam, Epic Games, and GOG scans on this PC.{" "}
+              <strong>Installed games</strong> come from scans of Steam, Epic Games, and GOG on this PC.{" "}
               {steamAccount ? (
                 <>
                   <strong>Steam account:</strong> {steamAccount.displayName ?? "Connected"} · {steamAccount.verifiedGames} owned{" "}
-                  {steamAccount.verifiedGames === 1 ? "game" : "games"} verified.
+                  {steamAccount.verifiedGames === 1 ? "game" : "games"} added.
                 </>
               ) : (
                 <>
-                  Steam owned games are not connected; a Steam Web API key is optional.{" "}
-                  <button type="button" className="text-link" onClick={() => navigate("settings")}>Add a Steam key</button>
+                  Steam owned games are not added yet.{" "}
+                  <button type="button" className="text-link" onClick={() => navigate("settings")}>Connect Steam</button>
                 </>
               )}
             </span>
@@ -690,7 +689,7 @@ export function LibraryPage() {
                 <p>
                   {selectedCollection && selectedCollection.gameIds.length === 0
                     ? "Open any game and add it to this collection from the Collections section."
-                    : "Try a different search, platform, or filter. Ownership and installation are separate facts, so “Verified” only shows Steam titles with verified ownership from an optional Steam key."}
+                    : "Try a different search, platform, or filter. Ownership and installation are separate, so “Verified” shows only Steam games checked with Connect Steam or a Steam key."}
                 </p>
                 <button type="button" className="btn btn-secondary" onClick={clearFilters}>Show all games</button>
               </div>
@@ -721,7 +720,7 @@ export function LibraryPage() {
                   </div>
                 </div>
                 <p className="virtual-note faint">
-                  <ArrowUpRight size={12} aria-hidden="true" /> Rendering {visibleGames.length} of {filtered.length} matching games — the grid is virtualized for large libraries.
+                  <ArrowUpRight size={12} aria-hidden="true" /> Showing {visibleGames.length} of {filtered.length} games.
                 </p>
               </>
             )}

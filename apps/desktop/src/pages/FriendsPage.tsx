@@ -21,7 +21,7 @@ export function FriendsPage() {
   };
 
   const shareItems: Array<{ key: "sharePlaytime" | "shareAchievements" | "shareActivity" | "shareCollections"; label: string; detail: string; icon: typeof Eye; sharedLabel: string }> = [
-    { key: "sharePlaytime", label: "Detected playtime", detail: "Totals, per-game detected time, and recent sessions.", icon: Activity, sharedLabel: "Playtime visible" },
+    { key: "sharePlaytime", label: "Play time", detail: "Totals, time per game, and recent sessions.", icon: Activity, sharedLabel: "Playtime visible" },
     { key: "shareAchievements", label: "Achievements", detail: "Unlocked achievements and completion percentages from sources that provide them.", icon: Trophy, sharedLabel: "Achievements visible" },
     { key: "shareActivity", label: "Activity", detail: "Game starts, backlog changes, and completion dates appear in friends’ feeds.", icon: Layers, sharedLabel: "Activity visible" },
     { key: "shareCollections", label: "Shared collections", detail: "Collections you choose to feature on your profile.", icon: Heart, sharedLabel: "Collections visible" },
@@ -157,13 +157,13 @@ export function FriendsPage() {
                 <h2 className="panel-title" id="friends-list-title">Friends</h2>
                 <p className="panel-sub">{snapshot.friends.length === 0 ? "No connections yet." : `${snapshot.friends.filter((friend) => friend.status === "friends").length} friends · ${snapshot.friends.filter((friend) => friend.status === "incoming").length} incoming request`}</p>
               </div>
-              <span className="badge badge-neutral"><Users size={12} aria-hidden="true" /> {snapshot.mode === "preview" ? "Sample data" : "Cloud social"}</span>
+              <span className="badge badge-neutral"><Users size={12} aria-hidden="true" /> {snapshot.mode === "preview" ? "Sample data" : "Online"}</span>
             </div>
             {snapshot.friends.length === 0 ? (
               <div className="empty-state friends-empty">
                 <div className="empty-icon"><Users size={20} aria-hidden="true" /></div>
                 <h3>No friends yet</h3>
-                <p>Friend requests and connections are handled by the cloud social service. This desktop build shows your real list when one is available.</p>
+                <p>Friend requests and connections are not available in this version yet.</p>
               </div>
             ) : (
               <ul className="friends-list">
@@ -172,7 +172,7 @@ export function FriendsPage() {
                     <Avatar name={friend.name} color={friend.avatarColor} image={friend.avatarDataUrl} />
                     <div className="friend-copy">
                       <strong>{friend.name} <span className="faint friend-handle">{friend.handle}</span></strong>
-                      <span>{friend.favoriteGenre} fan · {formatPlaytime(friend.weekSeconds)} detected this week</span>
+                      <span>{friend.favoriteGenre} fan · {formatPlaytime(friend.weekSeconds)} played this week</span>
                     </div>
                     <span className={`badge ${friend.status === "friends" ? "badge-success" : friend.status === "incoming" ? "badge-warning" : "badge-neutral"}`}>
                       {friend.status === "friends" ? "Friends" : friend.status === "incoming" ? "Request received" : "Request sent"}
@@ -186,8 +186,8 @@ export function FriendsPage() {
               <span>
                 <strong>{snapshot.mode === "preview" ? "Preview sample." : "Friend actions unavailable here."}</strong>{" "}
                 {snapshot.mode === "preview"
-                  ? "These people are sample profiles to show privacy and sharing states. No social graph is loaded and nothing leaves your device."
-                  : "Friend requests and shared collections are served by the cloud API, but sending and accepting requests from the desktop UI is not connected in this build."}
+                  ? "These people are sample profiles that show privacy and sharing settings. Nothing leaves this PC."
+                  : "Sending and accepting friend requests is not available in this version yet."}
               </span>
             </div>
           </section>

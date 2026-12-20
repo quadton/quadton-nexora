@@ -249,7 +249,7 @@ export const EXTRA_GAME_SEEDS: GameSeed[] = EXTRA_TITLES.map(([title, developer,
   return {
     id,
     title,
-    description: `${title} is part of your unified library. Metadata, ownership, and installation status are kept as separate facts so you always know what you own and what is ready to play.`,
+    description: `${title} is part of your unified library. Owned games, installed games, and game details are kept separate so you always know what you own and what is ready to play.`,
     developer,
     publisher: developer,
     releaseDate: `${2022 + (index % 5)}-${String(((index * 3) % 12) + 1).padStart(2, "0")}-${String(((index * 7) % 26) + 2).padStart(2, "0")}`,

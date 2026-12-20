@@ -26,7 +26,7 @@ impl ReqwestHttp {
             .timeout(Duration::from_secs(20))
             .user_agent("Nexora/0.1 (desktop)")
             .build()
-            .map_err(|e| NexoraError::Internal(format!("cannot build HTTP client: {e}")))?;
+            .map_err(|e| NexoraError::Internal(format!("Could not set up the network connection. {e}")))?;
         Ok(Self { client })
     }
 
@@ -34,7 +34,7 @@ impl ReqwestHttp {
         let status = response.status();
         let text = response
             .text()
-            .map_err(|e| NexoraError::Sync(format!("cannot read server response: {e}")))?;
+            .map_err(|e| NexoraError::Sync(format!("Could not read the reply. {e}")))?;
         let value: Value = if text.is_empty() {
             Value::Null
         } else {
@@ -60,14 +60,14 @@ impl ReqwestHttp {
 
 /// HTTPS everywhere; plain HTTP is permitted only for loopback cloud development.
 fn ensure_allowed_url(url: &str) -> Result<()> {
-    let parsed = reqwest::Url::parse(url).map_err(|_| NexoraError::Validation("request URL is not valid".into()))?;
+    let parsed = reqwest::Url::parse(url).map_err(|_| NexoraError::Validation("Could not make the request. The address is not valid.".into()))?;
     if parsed.scheme() == "https" {
         return Ok(());
     }
     if parsed.scheme() == "http" && is_loopback_host(parsed.host_str()) {
         return Ok(());
     }
-    Err(NexoraError::Validation("refusing to send credentials over an insecure URL".into()))
+    Err(NexoraError::Validation("Could not make a secure connection.".into()))
 }
 
 impl HttpClient for ReqwestHttp {
@@ -79,7 +79,7 @@ impl HttpClient for ReqwestHttp {
         }
         let response = request
             .send()
-            .map_err(|e| NexoraError::Sync(format!("network request failed: {e}")))?;
+            .map_err(|e| NexoraError::Sync(format!("Could not reach the server. Check your internet and try again. {e}")))?;
         Self::parse(response)
     }
 
@@ -91,7 +91,7 @@ impl HttpClient for ReqwestHttp {
         }
         let response = request
             .send()
-            .map_err(|e| NexoraError::Sync(format!("network request failed: {e}")))?;
+            .map_err(|e| NexoraError::Sync(format!("Could not reach the server. Check your internet and try again. {e}")))?;
         Self::parse(response)
     }
 }

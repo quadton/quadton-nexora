@@ -10,9 +10,9 @@ export const STEAM_ID_FINDER_URL = "https://steamidfinder.com/";
 /** SteamID64 for an individual account is 17 digits and starts with 7656119. */
 export function validateSteamId(value: string): string | null {
   const id = value.trim();
-  if (!id) return "Enter your SteamID64.";
+  if (!id) return "Enter your Steam ID.";
   if (!/^7656119\d{10}$/.test(id)) {
-    return "SteamID64 must be the 17-digit number that starts with 7656119. It is in your Steam profile link.";
+    return "Steam ID must be the 17-digit number that starts with 7656119. It is in your Steam profile link.";
   }
   return null;
 }
@@ -20,9 +20,9 @@ export function validateSteamId(value: string): string | null {
 /** Steam Web API keys are 32 hexadecimal characters. */
 export function validateSteamApiKey(value: string): string | null {
   const key = value.trim();
-  if (!key) return "Enter your Steam Web API key.";
+  if (!key) return "Enter your Steam key.";
   if (!/^[0-9a-fA-F]{32}$/.test(key)) {
-    return "Steam Web API keys are 32 letters and numbers. Copy the key again from steamcommunity.com/dev/apikey.";
+    return "Steam keys are 32 letters and numbers. Copy the key again from steamcommunity.com/dev/apikey.";
   }
   return null;
 }
@@ -68,7 +68,7 @@ export function SteamKeySetup() {
       const report = await bridge.connectSteamOwnership(key, id);
       setApiKey("");
       await refresh();
-      const message = `Steam reported ${report.verifiedOwned} owned ${report.verifiedOwned === 1 ? "game" : "games"}. ${report.newlyLinked} newly linked as verified.`;
+      const message = `Steam confirmed ${report.verifiedOwned} owned ${report.verifiedOwned === 1 ? "game" : "games"}. ${report.newlyLinked} were added as verified.`;
       setResult(message);
       toast(message, "success");
     } catch (caught) {
@@ -86,7 +86,7 @@ export function SteamKeySetup() {
           <span>
             <strong>Steam connected.</strong> {connected.displayName ?? "Steam account"} · {connected.verifiedGames} owned{" "}
             {connected.verifiedGames === 1 ? "game" : "games"} verified
-            {connected.lastSyncedAt ? ` · checked ${formatRelative(connected.lastSyncedAt)}` : ""}. Installed Steam games stay available without the
+            {connected.lastSyncedAt ? ` · checked ${formatRelative(connected.lastSyncedAt)}` : ""}. Installed Steam games stay available without a
             key.
           </span>
         </div>
@@ -94,35 +94,35 @@ export function SteamKeySetup() {
         <div className="callout">
           <KeyRound size={15} aria-hidden="true" />
           <span>
-            <strong>Not connected. No key is needed for installed games.</strong> Your Library shows installed Steam, Epic Games, and GOG titles from
-            the local scan. Add a key only if you want owned games and official playtime.
+            <strong>Not connected. No key is needed for installed games.</strong> Your Library shows installed Steam, Epic Games, and GOG games from
+            the scan on this PC. Add a key only if you want owned games and Steam play time.
           </span>
         </div>
       )}
 
       <ol className="steam-steps">
         <li>
-          <strong>Get a Web API key.</strong> Open{" "}
+          <strong>Get a Steam key.</strong> Open{" "}
           <a href={STEAM_KEY_HELP_URL} target="_blank" rel="noreferrer">
             {STEAM_KEY_HELP_URL} <ExternalLink size={12} aria-hidden="true" />
           </a>{" "}
           and sign in. Put <code>localhost</code> as the domain. Copy the key.
         </li>
         <li>
-          <strong>Find your SteamID64.</strong> Open{" "}
+          <strong>Find your Steam ID.</strong> Open{" "}
           <a href={STEAM_PROFILE_URL} target="_blank" rel="noreferrer">
             your Steam profile <ExternalLink size={12} aria-hidden="true" />
           </a>{" "}
-          ({STEAM_PROFILE_URL}). The long 17-digit number at the end of the profile link is your SteamID64. You can also paste your profile link at{" "}
+          ({STEAM_PROFILE_URL}). The long 17-digit number at the end of the profile link is your Steam ID. You can also paste your profile link at{" "}
           <a href={STEAM_ID_FINDER_URL} target="_blank" rel="noreferrer">
             steamidfinder.com <ExternalLink size={12} aria-hidden="true" />
           </a>
           .
         </li>
         <li>
-          <strong>Paste and connect.</strong> Enter the key and SteamID64 below, then press Connect. The key adds owned games and official Steam
-          playtime. It is read-only: Nexora never asks for your Steam password and never sees your Steam login. The key stays in Windows Credential
-          Manager and is never written to SQLite or logs. Your Steam profile and Game details must be public for Steam to list owned games.
+          <strong>Paste and connect.</strong> Enter the key and Steam ID below, then press Connect. The key adds owned games and Steam
+          play time. It is read-only: Nexora never asks for your Steam password and never sees your Steam login. The key stays safe on this PC
+          and is never written to logs. Your Steam profile and Game details must be public for Steam to list owned games.
         </li>
       </ol>
 
@@ -130,7 +130,7 @@ export function SteamKeySetup() {
         <div className="form-row">
           <div>
             <label className="field-label" htmlFor="steam-api-key">
-              Steam Web API key
+              Steam key
             </label>
             <input
               id="steam-api-key"
@@ -145,12 +145,12 @@ export function SteamKeySetup() {
               aria-describedby="steam-api-key-hint"
             />
             <p className="field-hint" id="steam-api-key-hint">
-              Saved in Windows Credential Manager only after Steam accepts it. Never saved in SQLite or logs.
+              Saved safely on this PC only after Steam accepts it. Never saved in logs.
             </p>
           </div>
           <div>
             <label className="field-label" htmlFor="steam-steamid">
-              SteamID64
+              Steam ID
             </label>
             <input
               id="steam-steamid"
@@ -176,8 +176,8 @@ export function SteamKeySetup() {
           </button>
           <span className="field-hint" style={{ marginTop: 0 }}>
             {snapshot.mode === "preview"
-              ? "Preview: a 32-character key and a SteamID64 starting with 7656119 link the sample Steam titles. No network request is made."
-              : "Without a key, Nexora still shows installed Steam games and detected playtime. The key is optional."}
+              ? "Preview: a 32-character key and a Steam ID starting with 7656119 link the sample Steam games. Nothing is sent online."
+              : "Without a key, Nexora still shows installed Steam games and play time from this PC. The key is optional."}
           </span>
         </div>
         {error ? (

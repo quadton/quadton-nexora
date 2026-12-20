@@ -14,10 +14,10 @@ use crate::models::{rfc3339, Installation, LaunchMethod, LaunchOutcome, LaunchPr
 const ALLOWED_URI_SCHEMES: [&str; 3] = ["steam", "com.epicgames.launcher", "goggalaxy"];
 
 pub fn validate_launch_uri(uri: &str) -> Result<()> {
-    let parsed = Url::parse(uri.trim()).map_err(|_| NexoraError::Validation("launch URI is malformed".into()))?;
+    let parsed = Url::parse(uri.trim()).map_err(|_| NexoraError::Validation("Enter a valid launch link".into()))?;
     if !ALLOWED_URI_SCHEMES.contains(&parsed.scheme()) {
         return Err(NexoraError::Validation(format!(
-            "launch URI scheme '{}' is not allowed",
+            "Launch links must start with steam:, com.epicgames.launcher:, or goggalaxy:. Found '{}'",
             parsed.scheme()
         )));
     }
@@ -46,7 +46,7 @@ pub struct SystemCommandRunner;
 impl CommandRunner for SystemCommandRunner {
     fn run(&self, command: &LaunchCommand) -> Result<()> {
         match &command.target {
-            LaunchTarget::Uri(uri) => open::that(uri).map_err(|e| NexoraError::Launch(format!("cannot open launch URI: {e}"))),
+            LaunchTarget::Uri(uri) => open::that(uri).map_err(|e| NexoraError::Launch(format!("Could not open the launch link. {e}"))),
             LaunchTarget::Executable { program, args, working_dir } => {
                 // Arguments are passed directly as an argv array. No shell is involved, so quoting
                 // characters supplied by a profile cannot be interpreted as commands.
@@ -55,7 +55,7 @@ impl CommandRunner for SystemCommandRunner {
                     .current_dir(working_dir)
                     .spawn()
                     .map(|_| ())
-                    .map_err(|e| NexoraError::Launch(format!("cannot start {}: {e}", program.display())))
+                    .map_err(|e| NexoraError::Launch(format!("Could not start {}. {e}", program.display())))
             }
         }
     }
@@ -87,11 +87,11 @@ impl Launcher {
 
     pub fn launch(&self, request: &LaunchRequest, now: DateTime<Utc>) -> Result<LaunchOutcome> {
         if request.game_id.trim().is_empty() {
-            return Err(NexoraError::Validation("gameId is required".into()));
+            return Err(NexoraError::Validation("Choose a game to launch".into()));
         }
         let extra = request.extra_arguments.as_deref().unwrap_or(&[]);
         if extra.len() > 32 || extra.iter().any(|a| a.len() > 2048 || a.contains('\0')) {
-            return Err(NexoraError::Validation("extra launch arguments exceed safe limits".into()));
+            return Err(NexoraError::Validation("Too many launch options".into()));
         }
 
         let (installation, command, profile_id, method) = {
@@ -128,13 +128,13 @@ fn select_installation<'a>(installations: &'a [Installation], requested: Option<
         return installations
             .iter()
             .find(|i| i.id == id && i.status == "installed")
-            .ok_or_else(|| NexoraError::Launch("selected installation is not available".into()));
+            .ok_or_else(|| NexoraError::Launch("That install is not available".into()));
     }
     installations
         .iter()
         .find(|i| i.status == "installed" && i.is_primary)
         .or_else(|| installations.iter().find(|i| i.status == "installed"))
-        .ok_or_else(|| NexoraError::Launch("no installed copy was found for this game".into()))
+        .ok_or_else(|| NexoraError::Launch("No installed copy was found for this game".into()))
 }
 
 fn select_profile<'a>(profiles: &'a [LaunchProfile], requested: Option<&str>, installation_id: &str) -> Result<Option<&'a LaunchProfile>> {
@@ -142,9 +142,9 @@ fn select_profile<'a>(profiles: &'a [LaunchProfile], requested: Option<&str>, in
         let profile = profiles
             .iter()
             .find(|p| p.id == id)
-            .ok_or_else(|| NexoraError::Launch("selected launch profile does not exist".into()))?;
+            .ok_or_else(|| NexoraError::Launch("That launch profile does not exist".into()))?;
         if profile.installation_id.as_deref().is_some_and(|id| id != installation_id) {
-            return Err(NexoraError::Launch("launch profile belongs to a different installation".into()));
+            return Err(NexoraError::Launch("That launch profile belongs to a different install".into()));
         }
         return Ok(Some(profile));
     }
@@ -175,7 +175,7 @@ fn build_command(
             let uri = installation
                 .launch_uri
                 .as_deref()
-                .ok_or_else(|| NexoraError::Launch("this installation has no platform launch URI".into()))?;
+                .ok_or_else(|| NexoraError::Launch("This install has no launch link".into()))?;
             validate_launch_uri(uri)?;
             // Platform URIs are the supported hand-off. Extra arguments cannot be forwarded safely.
             Ok((
@@ -187,10 +187,10 @@ fn build_command(
             let executable = installation
                 .executable_path
                 .as_deref()
-                .ok_or_else(|| NexoraError::Launch("this installation has no executable path".into()))?;
+                .ok_or_else(|| NexoraError::Launch("This install has no game file".into()))?;
             let program = PathBuf::from(executable);
             if !program.is_file() {
-                return Err(NexoraError::Launch(format!("executable not found: {}", program.display())));
+                return Err(NexoraError::Launch(format!("Game file not found: {}", program.display())));
             }
             let working_dir = {
                 let install_path = Path::new(&installation.install_path);

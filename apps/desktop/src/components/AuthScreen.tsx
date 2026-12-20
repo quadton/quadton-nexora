@@ -66,7 +66,7 @@ export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) 
         <img className="auth-mark" src="/branding/nexora-feather.svg" alt="" aria-hidden="true" />
         <div className="auth-story-copy">
           <h1 id="auth-story-title">Every game you own. One quiet place.</h1>
-          <p>Nexora brings your libraries together, keeps ownership and installations honest, and stays fast whether or not the cloud is reachable.</p>
+          <p>Nexora brings your libraries together, keeps ownership and installs clear, and stays fast whether or not you are online.</p>
           <ul className="auth-points">
             <li>
               <Layers size={17} aria-hidden="true" />
@@ -74,11 +74,11 @@ export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) 
             </li>
             <li>
               <ShieldCheck size={17} aria-hidden="true" />
-              <span>Verified ownership, detected installs, and metadata are always kept separate.</span>
+              <span>Owned games, installed games, and game details are always kept separate.</span>
             </li>
             <li>
               <WifiOff size={17} aria-hidden="true" />
-              <span>Your cached library and installed games keep working through cloud outages.</span>
+              <span>Your library and installed games keep working when you are offline.</span>
             </li>
           </ul>
         </div>
@@ -103,7 +103,7 @@ export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) 
           <h2 id="auth-title">{tab === "login" ? "Welcome back" : "Start your library"}</h2>
           <p className="auth-sub">
             {tab === "login"
-              ? "Sign in to sync your library across devices. Cloud sign-in is optional; your local library works without it."
+              ? "Sign in to sync your library across devices. Signing in is optional; your library works without an account."
               : "One account keeps your library, backlog, and themes together across devices. It is optional."}
           </p>
 
@@ -144,7 +144,7 @@ export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) 
                   {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 </button>
               </div>
-              {tab === "register" ? <p className="field-hint">Passwords are hashed with Argon2id on the server and never stored in plain text.</p> : null}
+              {tab === "register" ? <p className="field-hint">Passwords are scrambled so no one can read them, and are never stored as plain text.</p> : null}
             </div>
             {error ? (
               <div className="field-error" role="alert">
@@ -162,14 +162,14 @@ export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) 
             <div className="callout accent auth-note">
               <ShieldCheck size={15} aria-hidden="true" />
               <span>
-                <strong>Preview mode.</strong> Any valid email and password opens the sample library. Nothing is sent anywhere and nothing is validated against a server.
+                <strong>Preview mode.</strong> Any valid email and password opens the sample library. Nothing is sent anywhere.
               </span>
             </div>
           ) : (
             <div className="callout auth-note">
               <ShieldCheck size={15} aria-hidden="true" />
               <span>
-                <strong>Local-first.</strong> After your first sign-in, your cached library stays available if the cloud service is unreachable. Access tokens are kept in the operating system credential store.
+                <strong>Works offline.</strong> After your first sign-in, your library stays available when you are offline. Sign-in details are stored safely on this PC.
               </span>
             </div>
           )}

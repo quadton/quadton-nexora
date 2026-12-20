@@ -29,7 +29,7 @@ const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
   continue: "Jump back in",
   week: "This week",
   backlog: "Backlog snapshot",
-  pulse: "Playtime Pulse widget",
+  pulse: "Playtime Pulse",
   recent: "Recently added",
   favorites: "Favorites",
 };
@@ -98,7 +98,7 @@ function WeekWidget({ report }: { report: PlaytimeReport }) {
       <div className="widget-head">
         <div>
           <h2 className="panel-title" id="week-widget-title">This week</h2>
-          <p className="panel-sub">Detected playtime from local sessions.</p>
+          <p className="panel-sub">Play time from sessions on this PC.</p>
         </div>
         <button type="button" className="section-link" onClick={() => navigate("insights")}>
           Insights
@@ -108,8 +108,8 @@ function WeekWidget({ report }: { report: PlaytimeReport }) {
         <span className="week-number">{formatDecimalHours(report.summary.weekSeconds)}</span>
         <span className="week-unit">hours</span>
       </div>
-      <p className="week-meta">{formatPlaytime(report.summary.weekSeconds)} across {report.summary.trackedSessions} tracked sessions in total</p>
-      <div className="week-bars" role="img" aria-label={`Daily detected playtime for the last seven days: ${days.map((day) => `${day.label} ${formatPlaytime(day.seconds, "long")}`).join(", ")}.`}>
+      <p className="week-meta">{formatPlaytime(report.summary.weekSeconds)} across {report.summary.trackedSessions} {report.summary.trackedSessions === 1 ? "session" : "sessions"}</p>
+      <div className="week-bars" role="img" aria-label={`Daily play time for the last seven days: ${days.map((day) => `${day.label} ${formatPlaytime(day.seconds, "long")}`).join(", ")}.`}>
         {days.map((day) => (
           <div className="week-bar-col" key={day.key} title={`${formatDateFromDay(day.key)} · ${formatPlaytime(day.seconds, "long")}`}>
             <div className="week-bar-track">
@@ -246,7 +246,7 @@ function PulseWidget() {
           </span>
           <div>
             <h2 className="panel-title" id="pulse-widget-title">{extension.name}</h2>
-            <p className="panel-sub">Community widget running in the WebAssembly sandbox.</p>
+            <p className="panel-sub">A community widget that runs safely inside Nexora.</p>
           </div>
         </div>
         <button type="button" className="section-link" onClick={() => navigate("extensions")}>
@@ -263,10 +263,10 @@ function PulseWidget() {
           ) : !allowed ? (
             <div className="callout warning">
               <CircleAlert size={15} aria-hidden="true" />
-              <span><strong>Permission revoked.</strong> Grant <code>library.read</code> on the Extensions page to run this widget.</span>
+              <span><strong>Permission is off.</strong> Allow “Read your library” on the Extensions page to run this widget.</span>
             </div>
           ) : running && !result ? (
-            <div className="pulse-loading"><LoaderCircle size={16} className="spin" aria-hidden="true" /> Running sandboxed widget…</div>
+            <div className="pulse-loading"><LoaderCircle size={16} className="spin" aria-hidden="true" /> Running widget…</div>
           ) : error ? (
             <div className="callout danger" role="alert">
               <CircleAlert size={15} aria-hidden="true" />
@@ -277,7 +277,7 @@ function PulseWidget() {
               <span className="pulse-kicker">Widget output</span>
               <strong className="pulse-headline">{result.output.headline}</strong>
               <span className="pulse-sub">
-                {result.output.libraryLinked ? "Library data is linked." : "Library is not linked."} {snapshot.mode === "preview" ? "Preview result mirrors the bundled sample extension." : "Returned by the extension's sandboxed Wasm module."}
+                {result.output.libraryLinked ? "Your library is connected." : "Your library is not connected."} {snapshot.mode === "preview" ? "Preview result from the sample extension." : "Result from the widget."}
               </span>
             </>
           ) : (
@@ -286,16 +286,16 @@ function PulseWidget() {
         </div>
         <div className="pulse-facts">
           <div className="pulse-fact-row">
-            <span>Fuel</span>
-            <span className="mono">{result ? `${result.fuelUsed.toLocaleString()} / ${result.fuelLimit.toLocaleString()}` : `${extension.limits.fuel.toLocaleString()} limit`}</span>
+            <span>Work used</span>
+            <span className="mono">{result ? `${result.fuelUsed.toLocaleString()} / ${result.fuelLimit.toLocaleString()}` : `Limit ${extension.limits.fuel.toLocaleString()}`}</span>
           </div>
           <div className="pulse-fuel-bar" aria-hidden="true">
             <span style={{ width: `${Math.max(fuelRatio, result ? 3 : 0)}%` }} />
           </div>
           <ul className="pulse-notes">
-            <li><Layers size={13} aria-hidden="true" /> Wasmtime sandbox, no WASI, no filesystem or network imports.</li>
-            <li><Clock size={13} aria-hidden="true" /> Memory capped at {extension.limits.memoryMb} MB and fuel capped at {extension.limits.fuel.toLocaleString()} units.</li>
-            <li><Heart size={13} aria-hidden="true" /> Granted: {extension.grantedPermissions.join(", ") || "nothing"}. Revoking takes effect on the next run.</li>
+            <li><Layers size={13} aria-hidden="true" /> Runs in its own safe space. It cannot touch your files or the internet.</li>
+            <li><Clock size={13} aria-hidden="true" /> Uses at most {extension.limits.memoryMb} MB of memory and a limited amount of work.</li>
+            <li><Heart size={13} aria-hidden="true" /> Allowed: {extension.grantedPermissions.includes("library.read") ? "Read your library" : "nothing"}. Turning a permission off takes effect on the next run.</li>
           </ul>
           <div className="pulse-actions">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setError(null); void runWidget(); }} disabled={running || !extension.enabled}>
@@ -339,10 +339,10 @@ export function DashboardPage() {
     if (launchingId) return;
     setLaunchingId(game.id);
     try {
-      const result = await bridge.launchGame(game.id);
+      await bridge.launchGame(game.id);
       await refresh();
       toast(
-        snapshot.mode === "preview" ? `Preview session started (${result.displayCommand}). Nothing was launched on this computer.` : `Launch requested for ${game.title}. Nexora will detect the session when the game starts.`,
+        snapshot.mode === "preview" ? "Preview session started. Nothing was launched on this PC." : `Launch requested for ${game.title}. Nexora will record the session when the game starts.`,
         "success",
       );
     } catch (error) {
@@ -378,7 +378,7 @@ export function DashboardPage() {
             <div className="dash-hero-content">
               <span className="badge badge-plum">Your library</span>
               <h2 className="dash-hero-title">Start with the games you already own.</h2>
-              <p className="dash-hero-desc">Installed games appear from the local scan on this PC. A Steam key is optional. Nexora keeps ownership, installations, and metadata separate from the start.</p>
+              <p className="dash-hero-desc">Installed games appear from the scan on this PC. Connect Steam if you want owned games. Nexora keeps owned games, installed games, and game details separate from the start.</p>
               <div className="dash-hero-actions">
                 <button type="button" className="btn btn-primary btn-lg" onClick={() => navigate("library")}>Open library</button>
               </div>
@@ -431,7 +431,7 @@ export function DashboardPage() {
           <div className="section-head">
             <div>
               <h2 className="section-title" id="continue-title">Jump back in</h2>
-              <p className="section-sub">Installed games you have played recently. Playtime is detected from local sessions, not read from the game itself.</p>
+              <p className="section-sub">Installed games you played recently. Play time comes from sessions on this PC, not from the game itself.</p>
             </div>
             <button type="button" className="section-link" onClick={() => navigate("library")}>Open library</button>
           </div>
@@ -439,7 +439,7 @@ export function DashboardPage() {
             <div className="empty-state">
               <div className="empty-icon"><CirclePlay size={20} aria-hidden="true" /></div>
               <h3>No play sessions yet</h3>
-              <p>Launch an installed game from Nexora. It will show up here after the first detected session.</p>
+              <p>Launch an installed game from Nexora. It will show up here after your first play session.</p>
             </div>
           ) : (
             <div className="shelf" role="list">
@@ -476,7 +476,7 @@ export function DashboardPage() {
             <div className="empty-state">
               <div className="empty-icon"><ListChecks size={20} aria-hidden="true" /></div>
               <h3>No games yet</h3>
-              <p>Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime.</p>
+              <p>Games installed on this PC show up here. Connect Steam only if you want owned games and Steam play time.</p>
             </div>
           ) : (
             <div className="shelf" role="list">
@@ -503,13 +503,13 @@ export function DashboardPage() {
           <div className="empty-state">
             <div className="empty-icon"><Heart size={20} aria-hidden="true" /></div>
             <h3>No favorites yet</h3>
-            <p>Open any game and press Favorite. Favorites sync to your other devices.</p>
+            <p>Open any game and press Favorite. Favorites sync with your account.</p>
           </div>
         ) : (
           <div className="shelf" role="list">
             {favorites.map((game) => (
               <div role="listitem" key={game.id}>
-                <ShelfCard game={game} meta={game.totalPlaytimeSeconds > 0 ? `${formatPlaytime(game.totalPlaytimeSeconds)} detected` : "Owned"} onOpen={openGame} onLaunch={(item) => void launch(item)} launching={launchingId === game.id} />
+                <ShelfCard game={game} meta={game.totalPlaytimeSeconds > 0 ? `${formatPlaytime(game.totalPlaytimeSeconds)} played` : "Owned"} onOpen={openGame} onLaunch={(item) => void launch(item)} launching={launchingId === game.id} />
               </div>
             ))}
           </div>

@@ -13,11 +13,11 @@ pub struct UnavailableAdapter {
 impl UnavailableAdapter {
     pub fn new(platform: Platform) -> Self {
         let detail = match platform {
-            Platform::Xbox => "Xbox and Microsoft Store library access requires an Xbox Live authentication flow that this release does not implement.",
-            Platform::Ubisoft => "Ubisoft Connect does not expose a supported public library or ownership API for third-party clients.",
-            Platform::Ea => "EA app does not expose a supported public library or ownership API for third-party clients.",
-            Platform::Battlenet => "Battle.net does not expose a supported public library or ownership API for third-party clients.",
-            _ => "No supported integration is available.",
+            Platform::Xbox => "Xbox and Microsoft Store support needs a sign-in method that this version does not have yet.",
+            Platform::Ubisoft => "Ubisoft Connect does not offer a public way for other apps to see your library or check owned games.",
+            Platform::Ea => "EA app does not offer a public way for other apps to see your library or check owned games.",
+            Platform::Battlenet => "Battle.net does not offer a public way for other apps to see your library or check owned games.",
+            _ => "This platform is not supported yet.",
         };
         Self {
             descriptor: PlatformDescriptor {
@@ -36,16 +36,16 @@ impl UnavailableAdapter {
                 platform: Platform::Manual,
                 display_name: "Manual entry".into(),
                 integration_status: "local_only".into(),
-                summary: "Add a game you already own by hand. Manual entries never claim verified ownership.".into(),
+                summary: "Add a game you already own by hand. Hand-added games are never marked as verified.".into(),
                 capabilities: CapabilityMatrix {
                     authentication: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "Not applicable.".into() },
-                    ownership_verification: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "Manual entries are user-asserted and are never labeled verified.".into() },
-                    library_retrieval: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "No automatic retrieval.".into() },
-                    installation_detection: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "The user supplies the installation path.".into() },
-                    launching: crate::models::Capability { level: CapabilityLevel::Supported, detail: "Direct executable launch for registered paths.".into() },
+                    ownership_verification: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "Hand-added games are never marked as verified.".into() },
+                    library_retrieval: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "No automatic lookup.".into() },
+                    installation_detection: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "You enter the game folder.".into() },
+                    launching: crate::models::Capability { level: CapabilityLevel::Supported, detail: "Starts the game file you entered.".into() },
                     achievements: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "Not provided.".into() },
-                    playtime: crate::models::Capability { level: CapabilityLevel::Supported, detail: "Nexora records detected local play sessions.".into() },
-                    metadata: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "Only user-entered fields are stored.".into() },
+                    playtime: crate::models::Capability { level: CapabilityLevel::Supported, detail: "Nexora records play time on this PC.".into() },
+                    metadata: crate::models::Capability { level: CapabilityLevel::Unavailable, detail: "Only the details you enter are saved.".into() },
                 },
             },
         }

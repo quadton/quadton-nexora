@@ -48,8 +48,8 @@ describe("SteamConnectCard", () => {
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toMatch(/Connect Steam to add your owned games\./);
     expect(text).toMatch(/QR sign-in or your Steam email, password, and Steam Guard code/);
-    expect(text).toMatch(/Nexora stays local/);
-    expect(text).toMatch(/keeps sign-in cookies in your system credential store, never in the database/);
+    expect(text).toMatch(/It changes nothing on your Steam account/);
+    expect(text).toMatch(/keeps sign-in details safe on this PC/);
     expect(screen.queryByRole("button", { name: "Refresh now" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
   });
@@ -74,7 +74,7 @@ describe("SteamConnectCard", () => {
     expect(await screen.findByText(/Steam account connected\./)).toBeInTheDocument();
     expect(screen.getByText(/Nova/)).toBeInTheDocument();
     expect(screen.getByText(/12 owned games in your library/)).toBeInTheDocument();
-    expect(screen.getByText(/last synced/)).toBeInTheDocument();
+    expect(screen.getByText(/last checked/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh now" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
   });
@@ -93,7 +93,7 @@ describe("SteamConnectCard", () => {
     expect(refreshSteamWeb).toHaveBeenCalledTimes(1);
   });
 
-  it("disconnects from the credential store", async () => {
+  it("disconnects and removes the saved sign-in", async () => {
     const user = userEvent.setup();
     const base = await baseSnapshot();
     const disconnected = { ...base, platformAccounts: [] };

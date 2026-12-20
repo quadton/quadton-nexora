@@ -11,7 +11,7 @@ function BootScreen() {
       <div className="boot-card" role="status" aria-live="polite">
         <img src="/branding/nexora-feather-on-dark.svg" alt="" />
         <h1>Opening your library</h1>
-        <p>Loading local data and checking your session.</p>
+        <p>Loading your library and checking your session.</p>
         <div className="boot-bar" aria-hidden="true" />
       </div>
     </div>
@@ -27,7 +27,7 @@ function ErrorScreen() {
           <CircleAlert size={20} aria-hidden="true" />
         </div>
         <h1>Nexora could not open your library</h1>
-        <p>{bootError ?? "The local core did not respond. Your data on disk has not been changed."}</p>
+        <p>{bootError ?? "Nexora did not respond. Your saved data has not been changed."}</p>
         <button type="button" className="btn btn-secondary" onClick={retryBoot}>
           <RotateCcw size={15} aria-hidden="true" /> Try again
         </button>

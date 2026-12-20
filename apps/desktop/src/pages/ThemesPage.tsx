@@ -63,7 +63,7 @@ function ImportThemeDialog({ onClose }: { onClose: () => void }) {
     try {
       return { theme: parseThemeJson(text), error: null as string | null };
     } catch (error) {
-      return { theme: null as ThemeManifest | null, error: error instanceof Error ? error.message : "Theme manifest is invalid." };
+      return { theme: null as ThemeManifest | null, error: error instanceof Error ? error.message : "Theme file is not valid." };
     }
   }, [text]);
 
@@ -88,7 +88,7 @@ function ImportThemeDialog({ onClose }: { onClose: () => void }) {
     if (!file) return;
     setFileError(null);
     if (file.size > 32 * 1024) {
-      setFileError("Theme files must be 32 KiB or smaller.");
+      setFileError("Theme files must be 32 KB or smaller.");
       event.target.value = "";
       return;
     }
@@ -127,12 +127,12 @@ function ImportThemeDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Import a theme"
-      description="Paste a theme manifest or choose a .json file. Nexora validates every token before installing anything."
+      description="Paste a theme file or choose one from this PC. Nexora checks every setting before installing anything."
       size="wide"
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={downloadStarter} title="Download a manifest based on the active theme">
-            <Download size={15} aria-hidden="true" /> Starter manifest
+          <button type="button" className="btn btn-ghost" onClick={downloadStarter} title="Download a starter theme based on the active theme">
+            <Download size={15} aria-hidden="true" /> Starter theme
           </button>
           <span style={{ flex: 1 }} />
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
@@ -147,18 +147,18 @@ function ImportThemeDialog({ onClose }: { onClose: () => void }) {
         <div className="import-file-row">
           <input ref={fileRef} id="theme-file" type="file" accept=".json,application/json" className="sr-only" onChange={(event) => void loadFile(event)} />
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
-            <FileJson size={15} aria-hidden="true" /> Choose JSON file
+            <FileJson size={15} aria-hidden="true" /> Choose theme file
           </button>
-          <span className="field-hint" style={{ marginTop: 0 }}>Up to 32 KiB. Nothing is uploaded — validation happens locally.</span>
+          <span className="field-hint" style={{ marginTop: 0 }}>Up to 32 KB. Nothing is uploaded. The file is checked on this PC.</span>
         </div>
         <div>
-          <label className="field-label" htmlFor="theme-json">Theme manifest</label>
+          <label className="field-label" htmlFor="theme-json">Theme file</label>
           <textarea
             id="theme-json"
             className="textarea mono import-textarea"
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder={'{\n  "schemaVersion": "1.0",\n  "id": "my-nexora-theme",\n  …\n}'}
+            placeholder="Paste your theme file text here"
             spellCheck={false}
             rows={11}
             aria-invalid={!!validation.error}
@@ -178,7 +178,7 @@ function ImportThemeDialog({ onClose }: { onClose: () => void }) {
             <div className="import-preview">
               <div className="import-preview-head">
                 <strong>{validation.theme.name}</strong>
-                <span className="faint">by {validation.theme.author} · v{validation.theme.version} · {Object.keys(validation.theme.tokens).length} tokens</span>
+                <span className="faint">by {validation.theme.author} · v{validation.theme.version} · {Object.keys(validation.theme.tokens).length} style settings</span>
               </div>
               <div className="import-swatches" aria-hidden="true">
                 <span style={{ background: validation.theme.preview.background }} title="Background" />
@@ -186,13 +186,13 @@ function ImportThemeDialog({ onClose }: { onClose: () => void }) {
                 <span style={{ background: validation.theme.preview.accent }} title="Accent" />
                 <span style={{ background: validation.theme.preview.text }} title="Text" />
               </div>
-              <span className="badge badge-success">Manifest valid</span>
+              <span className="badge badge-success">Theme looks good</span>
             </div>
           ) : (
             <div className="callout">
               <Info size={15} aria-hidden="true" />
               <span>
-                <strong>Theme rules:</strong> schemaVersion 1.0, id of 2–48 lowercase letters, digits, or hyphens, semver version, dark or light mode, and 1–80 tokens named <code>--nx-…</code>. Values cannot contain URLs, scripts, braces, semicolons, or @import.
+                <strong>Theme rules:</strong> version 1.0, an ID of 2–48 lowercase letters, numbers, or hyphens, a version like 1.0.0, dark or light mode, and 1–80 style settings named <code>--nx-…</code>. Values cannot contain web links, scripts, braces, semicolons, or @import.
               </span>
             </div>
           )}
@@ -227,7 +227,7 @@ export function ThemesPage() {
       <header className="page-header">
         <div className="page-header-copy">
           <h1 className="page-title">Themes</h1>
-          <p className="page-desc">Change the look without writing code. Each theme is a versioned JSON manifest of <code>--nx-*</code> tokens, validated before it can touch the interface.</p>
+          <p className="page-desc">Change the look without writing code. Each theme is a set of style settings that is checked before it can change the interface.</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => setImportOpen(true)}>
@@ -239,7 +239,7 @@ export function ThemesPage() {
       <div className="callout accent themes-note">
         <Palette size={15} aria-hidden="true" />
         <span>
-          <strong>Level 1 customization is live.</strong> Themes style colors, surfaces, typography, radii, shadows, and layout tokens. Dashboard widgets and richer UI extensions use the sandboxed extension runtime on the Extensions page.
+          <strong>Customization is live.</strong> Themes style colors, surfaces, text, corners, shadows, and spacing. Widgets and other add-ons are on the Extensions page.
         </span>
       </div>
 
@@ -280,19 +280,19 @@ export function ThemesPage() {
       </div>
 
       <div className="theme-help panel panel-pad">
-        <h2 className="panel-title">How themes are applied</h2>
+        <h2 className="panel-title">How themes work</h2>
         <div className="theme-help-grid">
           <div>
-            <strong>Validated, not executed.</strong>
-            <p>The Rust core and the preview bridge check schema, token names, lengths, and value characters. A manifest cannot inject CSS rules, scripts, or external URLs.</p>
+            <strong>Checked, not run as code.</strong>
+            <p>Nexora checks the file, setting names, lengths, and values. A theme cannot add its own styles, scripts, or web links.</p>
           </div>
           <div>
-            <strong>Tokens only.</strong>
-            <p>Themes set CSS custom properties such as <code>--nx-bg</code>, <code>--nx-surface</code>, <code>--nx-accent</code>, <code>--nx-radius-lg</code>, and <code>--nx-font-display</code>. Application structure and behavior stay fixed.</p>
+            <strong>Look only.</strong>
+            <p>Themes set colors, surfaces, accents, corners, and fonts. The layout and behavior of the app stay the same.</p>
           </div>
           <div>
-            <strong>Reversible by design.</strong>
-            <p>Activating a theme replaces those properties immediately. Switching back to a built-in theme removes any previous overrides, so a broken import cannot strand your interface.</p>
+            <strong>Easy to undo.</strong>
+            <p>Applying a theme changes the look right away. Switching back to a built-in theme removes the old look, so a bad theme cannot leave the app stuck.</p>
           </div>
         </div>
       </div>

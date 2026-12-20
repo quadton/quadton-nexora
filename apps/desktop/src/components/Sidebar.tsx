@@ -91,7 +91,7 @@ export function Sidebar() {
             <span>{snapshot.account?.email ?? "Local profile"}</span>
           </div>
           {snapshot.account ? (
-            <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => void run(() => bridge.logout(), { success: "Signed out. Your local library stays on this device." })}>
+            <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => void run(() => bridge.logout(), { success: "Signed out. Your library stays on this PC." })}>
               <LogOut size={16} aria-hidden="true" />
             </button>
           ) : null}

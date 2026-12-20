@@ -25,20 +25,20 @@ export function InsightsPage() {
       <header className="page-header">
         <div className="page-header-copy">
           <h1 className="page-title">Insights</h1>
-          <p className="page-desc">Detected playtime from local sessions — a useful estimate, not exact in-game time. Process monitoring can include launchers and idle time, so Nexora labels it honestly.</p>
+          <p className="page-desc">Play time from sessions on this PC. It is a useful estimate, not exact in-game time. Time may include launchers and idle time.</p>
         </div>
       </header>
 
       <div className="stat-grid">
         <div className="stat-card">
-          <div className="stat-label"><Clock size={14} aria-hidden="true" /> Lifetime detected</div>
+          <div className="stat-label"><Clock size={14} aria-hidden="true" /> Lifetime play time</div>
           <div className="stat-value">{formatDecimalHours(report.summary.totalSeconds)}<span className="stat-unit">hours</span></div>
-          <div className="stat-meta">{formatPlaytime(report.summary.totalSeconds)} across {report.summary.trackedSessions} completed sessions</div>
+          <div className="stat-meta">{formatPlaytime(report.summary.totalSeconds)} across {report.summary.trackedSessions} {report.summary.trackedSessions === 1 ? "session" : "sessions"}</div>
         </div>
         <div className="stat-card">
           <div className="stat-label"><Activity size={14} aria-hidden="true" /> This week</div>
           <div className="stat-value">{formatDecimalHours(report.summary.weekSeconds)}<span className="stat-unit">hours</span></div>
-          <div className="stat-meta">{formatPlaytime(report.summary.weekSeconds)} since Monday (UTC)</div>
+          <div className="stat-meta">{formatPlaytime(report.summary.weekSeconds)} since Monday</div>
         </div>
         <div className="stat-card">
           <div className="stat-label"><Timer size={14} aria-hidden="true" /> This month</div>
@@ -57,7 +57,7 @@ export function InsightsPage() {
           <div className="widget-head">
             <div>
               <h2 className="panel-title" id="activity-title">Last 30 days</h2>
-              <p className="panel-sub">Daily detected playtime. Hover or focus a bar to read its value.</p>
+              <p className="panel-sub">Play time for each day. Hover over or focus a bar to read its value.</p>
             </div>
             <div className="activity-readout" aria-live="polite">
               <span className="faint">{selected ? formatDateFromDay(selected.day) : "No data"}</span>
@@ -65,7 +65,7 @@ export function InsightsPage() {
             </div>
           </div>
           <div className="activity-scroll">
-            <div className="activity-chart" role="group" aria-label="Daily detected playtime for the last 30 days">
+            <div className="activity-chart" role="group" aria-label="Daily play time for the last 30 days">
               {daily.map((day) => (
                 <button
                   key={day.day}
@@ -101,7 +101,7 @@ export function InsightsPage() {
           <div className="widget-head">
             <div>
               <h2 className="panel-title" id="rhythm-title">Your week in rhythm</h2>
-              <p className="panel-sub">Detected playtime by weekday over the last 28 days.</p>
+              <p className="panel-sub">Play time by weekday over the last 28 days.</p>
             </div>
           </div>
           <ul className="rhythm-list">
@@ -115,7 +115,7 @@ export function InsightsPage() {
               </li>
             ))}
           </ul>
-          <p className="chart-foot">Weekdays use UTC so totals match the local database.</p>
+          <p className="chart-foot">Days use a common world clock so totals match your history.</p>
         </section>
       </div>
 
@@ -124,7 +124,7 @@ export function InsightsPage() {
           <div className="widget-head">
             <div>
               <h2 className="panel-title" id="top-games-title">Most played</h2>
-              <p className="panel-sub">Ranked by completed session time on this device.</p>
+              <p className="panel-sub">Ranked by finished session time on this PC.</p>
             </div>
           </div>
           {report.topGames.length === 0 ? (
@@ -162,13 +162,13 @@ export function InsightsPage() {
               <h2 className="panel-title" id="achievements-title">Achievements</h2>
               <p className="panel-sub">Progress by game, shown only when a source provides it.</p>
             </div>
-            <span className="badge badge-neutral">Not synced from platforms yet</span>
+            <span className="badge badge-neutral">Not synced yet</span>
           </div>
           {snapshot.achievements.length === 0 ? (
             <div className="empty-state achievements-empty">
               <div className="empty-icon"><Trophy size={20} aria-hidden="true" /></div>
-              <h3>No achievement data</h3>
-              <p>Achievement synchronization is not enabled in this build. Nexora leaves this section empty instead of inventing progress for platforms it cannot read.</p>
+              <h3>No achievements yet</h3>
+              <p>Achievements are not available yet. Nexora leaves this section empty instead of making up progress.</p>
             </div>
           ) : (
             <>
@@ -200,7 +200,7 @@ export function InsightsPage() {
               </ul>
               <div className="callout" style={{ marginTop: 12 }}>
                 <Info size={15} aria-hidden="true" />
-                <span><strong>Preview sample.</strong> These rows use sample achievement data to exercise the layout. In the desktop app the list stays empty until a real source provides achievements.</span>
+                <span><strong>Preview sample.</strong> These rows use sample achievement data. In the desktop app the list stays empty until a real source provides achievements.</span>
               </div>
             </>
           )}
@@ -210,19 +210,19 @@ export function InsightsPage() {
       <section className="section-head" aria-labelledby="sessions-title">
         <div>
           <h2 className="section-title" id="sessions-title">Session history</h2>
-          <p className="section-sub">The latest local sessions. Interrupted sessions credit zero time, and playtime is never used to complete a game.</p>
+          <p className="section-sub">Your latest sessions on this PC. Interrupted sessions count as zero time, and play time never marks a game complete.</p>
         </div>
       </section>
       {report.recentSessions.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon"><Clock size={20} aria-hidden="true" /></div>
           <h3>No sessions recorded</h3>
-          <p>Start an installed game from Nexora. A session is recorded when the game process ends.</p>
+          <p>Start an installed game from Nexora. A session is recorded when the game closes.</p>
         </div>
       ) : (
         <div className="panel session-table-wrap">
           <table className="session-table">
-            <caption className="sr-only">Recent play sessions recorded on this device</caption>
+            <caption className="sr-only">Recent play sessions recorded on this PC</caption>
             <thead>
               <tr>
                 <th scope="col">Game</th>
@@ -239,9 +239,11 @@ export function InsightsPage() {
                   <td>{formatRelative(session.startedAt)}</td>
                   <td className="mono">{session.durationSeconds > 0 ? formatPlaytime(session.durationSeconds) : "—"}</td>
                   <td>
-                    <span className={`badge ${session.status === "completed" ? "badge-success" : session.status === "active" ? "badge-accent" : "badge-warning"}`}>{session.status}</span>
+                    <span className={`badge ${session.status === "completed" ? "badge-success" : session.status === "active" ? "badge-accent" : "badge-warning"}`}>
+                      {session.status === "completed" ? "Completed" : session.status === "active" ? "Active" : "Ended early"}
+                    </span>
                   </td>
-                  <td className="faint">{session.detectionSource.replace(/_/g, " ")}</td>
+                  <td className="faint">{session.detectionSource === "preview" ? "Preview" : "Game session"}</td>
                 </tr>
               ))}
             </tbody>

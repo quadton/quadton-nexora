@@ -149,40 +149,40 @@ impl PlatformAdapter for SteamAdapter {
             platform: Platform::Steam,
             display_name: "Steam".into(),
             integration_status: "available".into(),
-            summary: "Reads installed Steam libraries locally. An optional Web API key adds owned games and official playtime.".into(),
+            summary: "Finds installed Steam games on this PC. Connect Steam to add owned games and Steam play time.".into(),
             capabilities: CapabilityMatrix {
-                authentication: crate::models::capability(CapabilityLevel::RequiresCredentials, "Optional Web API key and SteamID64 for owned games. The key is saved in the OS credential store, never in SQLite."),
+                authentication: crate::models::capability(CapabilityLevel::RequiresCredentials, "Connect Steam is optional and adds your owned games. Sign-in details stay safe on this PC."),
                 ownership_verification: crate::models::Capability {
                     level: CapabilityLevel::RequiresCredentials,
-                    detail: "Optional. Official IPlayerService/GetOwnedGames API with a user-supplied Steam Web API key and SteamID64. Installed Steam games work without a key."
+                    detail: "Optional. Connect Steam to check owned games. Installed Steam games work without it."
                         .into(),
                 },
                 library_retrieval: crate::models::Capability {
                     level: CapabilityLevel::Supported,
-                    detail: "Installed titles come from local appmanifest files. Owned titles come from GetOwnedGames."
+                    detail: "Installed games are found on this PC. Owned games come from your connected Steam account."
                         .into(),
                 },
                 installation_detection: crate::models::Capability {
                     level: CapabilityLevel::Supported,
-                    detail: "Parses libraryfolders.vdf and appmanifest_*.acf without a Steam client connection.".into(),
+                    detail: "Finds installed Steam games on this PC. No Steam window needs to be open.".into(),
                 },
                 launching: crate::models::Capability {
                     level: CapabilityLevel::Supported,
-                    detail: "Opens steam://rungameid/<appid>. Direct executable launch is available when an executable is found."
+                    detail: "Opens games through Steam. Starts the game file directly when one is found."
                         .into(),
                 },
                 achievements: crate::models::Capability {
                     level: CapabilityLevel::RequiresCredentials,
-                    detail: "Steam exposes achievements per user, but this release does not synchronize them yet.".into(),
+                    detail: "Steam tracks achievements, but Nexora does not sync them yet.".into(),
                 },
                 playtime: crate::models::Capability {
                     level: CapabilityLevel::Supported,
-                    detail: "Nexora records detected play sessions locally. With an optional Steam Web API key, Steam's playtime_forever is imported separately as official playtime."
+                    detail: "Nexora records play time on this PC. With Connect Steam, Steam's own play time is shown as a separate total."
                         .into(),
                 },
                 metadata: crate::models::Capability {
                     level: CapabilityLevel::RequiresCredentials,
-                    detail: "GetOwnedGames returns app names and playtime. Rich store metadata is not fetched yet.".into(),
+                    detail: "Steam provides game names and play time. More store details are not loaded yet.".into(),
                 },
             },
         }
@@ -240,11 +240,11 @@ impl PlatformAdapter for SteamAdapter {
     fn fetch_owned(&self, credentials: &OwnershipCredentials) -> Result<Vec<OwnedGame>> {
         if credentials.api_key.trim().is_empty() || credentials.account_id.trim().is_empty() {
             return Err(NexoraError::Validation(
-                "Steam ownership sync needs both a Web API key and a SteamID64".into(),
+                "Enter your Steam key and Steam ID".into(),
             ));
         }
         let mut url = Url::parse(&format!("{}/IPlayerService/GetOwnedGames/v1/", self.base_url))
-            .map_err(|e| NexoraError::Adapter(format!("invalid Steam API URL: {e}")))?;
+            .map_err(|e| NexoraError::Adapter(format!("Could not make the Steam request. {e}")))?;
         url.query_pairs_mut()
             .append_pair("key", credentials.api_key.trim())
             .append_pair("steamid", credentials.account_id.trim())
@@ -255,17 +255,17 @@ impl PlatformAdapter for SteamAdapter {
             // Steam answers a wrong or revoked key with 401/403. Give a clear, safe message.
             Err(NexoraError::PermissionDenied(_)) | Err(NexoraError::Auth(_)) => {
                 return Err(NexoraError::Validation(
-                    "Steam rejected the Web API key. Copy the key again from steamcommunity.com/dev/apikey and check your SteamID64.".into(),
+                    "Steam rejected the key. Copy the key again from steamcommunity.com/dev/apikey and check your Steam ID.".into(),
                 ));
             }
             Err(e) => {
                 // Never include the request URL in an error: it contains the API key.
                 let message = sanitize(&e.to_string(), &credentials.api_key);
-                return Err(NexoraError::Adapter(format!("Steam ownership request failed: {message}")));
+                return Err(NexoraError::Adapter(format!("Could not load owned games from Steam. Check your internet and try again. {message}")));
             }
         };
         let response_object = response.get("response").and_then(Value::as_object).ok_or_else(|| {
-            NexoraError::Adapter("Steam returned an unexpected ownership response".into())
+            NexoraError::Adapter("Steam sent an unexpected reply. Try again later.".into())
         })?;
         // A private profile, an unknown SteamID64, or an account with no games returns an
         // empty response object (or an empty games list). Say what the user can check.
@@ -273,7 +273,7 @@ impl PlatformAdapter for SteamAdapter {
             Some(games) if !games.is_empty() => games,
             _ => {
                 return Err(NexoraError::Validation(
-                    "Steam returned no owned games. Check your SteamID64, and make sure your Steam profile and Game details are set to Public.".into(),
+                    "Steam returned no owned games. Check your Steam ID, and make sure your Steam profile and Game details are set to Public.".into(),
                 ));
             }
         };
@@ -446,7 +446,7 @@ mod tests {
             .fetch_owned(&OwnershipCredentials { account_id: "76561198000000000".into(), api_key: key.into() })
             .unwrap_err()
             .to_string();
-        assert!(matches!(err.contains("rejected the Web API key"), true));
+        assert!(matches!(err.contains("rejected the key"), true));
         assert!(err.contains("steamcommunity.com/dev/apikey"));
         assert!(!err.contains(key));
     }
@@ -464,7 +464,7 @@ mod tests {
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("no owned games"), "message was: {err}");
-            assert!(err.contains("SteamID64"));
+            assert!(err.contains("Steam ID"));
             assert!(err.contains("Public"));
         }
     }

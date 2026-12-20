@@ -731,20 +731,20 @@ export class DemoBridge {
       platform,
       discovered,
       installations: matches.length,
-      warnings: ["Preview mode: fixture results are shown instead of scanning this computer."],
+      warnings: ["Preview mode: sample results are shown instead of scanning this PC."],
     };
   }
 
   async connectSteamOwnership(apiKey: string, steamId: string): Promise<OwnershipReport> {
     const id = steamId.trim();
     const key = apiKey.trim();
-    if (!id) throw new Error("Enter your SteamID64.");
+    if (!id) throw new Error("Enter your Steam ID.");
     if (!/^7656119\d{10}$/.test(id)) {
-      throw new Error("SteamID64 must be the 17-digit number that starts with 7656119. It is in your Steam profile link.");
+      throw new Error("Steam ID must be the 17-digit number that starts with 7656119. It is in your Steam profile link.");
     }
-    if (!key) throw new Error("Enter your Steam Web API key. Installed games work without a key.");
+    if (!key) throw new Error("Enter your Steam key. Installed games work without a key.");
     if (!/^[0-9a-fA-F]{32}$/.test(key)) {
-      throw new Error("Steam Web API keys are 32 letters and numbers. Copy the key again from steamcommunity.com/dev/apikey.");
+      throw new Error("Steam keys are 32 letters and numbers. Copy the key again from steamcommunity.com/dev/apikey.");
     }
     const eligible = ALL_GAME_SEEDS.filter((seed) => seed.platforms.some((presence) => presence.platform === "steam"));
     const already = new Set(this.state.steamVerifiedIds);
@@ -794,16 +794,16 @@ export class DemoBridge {
     const title = input.title.trim();
     if (!title) throw new Error("Enter a title.");
     if (!input.installPath.trim()) throw new Error("Enter an installation folder.");
-    if (!input.executablePath?.trim() && !input.launchUri?.trim()) throw new Error("Provide an executable path or a launch URI.");
+    if (!input.executablePath?.trim() && !input.launchUri?.trim()) throw new Error("Enter a game file or a launch link.");
     if (input.launchUri && !/^(steam|com\.epicgames\.launcher|goggalaxy):/i.test(input.launchUri.trim())) {
-      throw new Error("Only Steam, Epic Games, and GOG launch URIs are supported.");
+      throw new Error("Only Steam, Epic Games, and GOG launch links are supported.");
     }
     const now = this.now();
     const id = uid("manual");
     const summary: GameSummary = {
       id,
       title,
-      description: "Added by hand. Ownership is unverified.",
+      description: "Added by hand. Not verified.",
       developer: null,
       publisher: null,
       releaseDate: null,
@@ -830,7 +830,7 @@ export class DemoBridge {
       installPath: input.installPath.trim(),
       executablePath: input.executablePath?.trim() || null,
       launchUri: input.launchUri?.trim() || null,
-      label: "Manual installation",
+      label: "Hand-added copy",
       isPrimary: true,
       status: "installed",
       detectedAt: now.toISOString(),
@@ -875,7 +875,7 @@ export class DemoBridge {
 
   async installTheme(json: string): Promise<void> {
     const manifest = parseThemeJson(json);
-    if (BUILTIN_THEMES.some((theme) => theme.id === manifest.id)) throw new Error("Built-in theme ids are reserved.");
+    if (BUILTIN_THEMES.some((theme) => theme.id === manifest.id)) throw new Error("Built-in themes cannot be replaced.");
     const nowIso = this.now().toISOString();
     const existing = this.state.communityThemes.findIndex((theme) => theme.id === manifest.id);
     const view: ThemeView = { ...manifest, source: "community", active: false, installedAt: nowIso };
@@ -919,7 +919,7 @@ export class DemoBridge {
     const extension = this.state.extensions.find((item) => item.id === extensionId);
     if (!extension) throw new Error("Extension not found.");
     if (!extension.enabled) throw new Error(`Extension "${extensionId}" is disabled.`);
-    if (!extension.grantedPermissions.includes("library.read")) throw new Error("Permission denied: library.read");
+    if (!extension.grantedPermissions.includes("library.read")) throw new Error("This extension needs permission to read your library.");
     const count = this.snapshot().games.length;
     return {
       extensionId,
@@ -937,12 +937,12 @@ export class DemoBridge {
     const profile = this.state.profile;
     if (patch.displayName !== undefined) {
       const name = patch.displayName.trim();
-      if (!name) throw new Error("Display name must not be blank.");
+      if (!name) throw new Error("Enter a display name.");
       profile.displayName = name.slice(0, 60);
     }
     if (patch.bio !== undefined) profile.bio = patch.bio.slice(0, 280);
     if (patch.avatarColor !== undefined) {
-      if (!/^#[0-9a-fA-F]{6}$/.test(patch.avatarColor)) throw new Error("Avatar color must be a six-digit hex color.");
+      if (!/^#[0-9a-fA-F]{6}$/.test(patch.avatarColor)) throw new Error("Avatar color must be a six-digit color code like #60466F.");
       profile.avatarColor = patch.avatarColor;
     }
     for (const field of ["visibility", "sharePlaytime", "shareAchievements", "shareActivity", "shareCollections"] as const) {
@@ -1000,7 +1000,7 @@ export class DemoBridge {
     if (input.targetPriceCents !== undefined && input.targetPriceCents !== null && (input.targetPriceCents < 0 || input.targetPriceCents > 1_000_000_00)) {
       throw new Error("Enter a sensible target price.");
     }
-    if (input.storeUrl && !/^https:\/\//i.test(input.storeUrl)) throw new Error("Store links must use HTTPS.");
+    if (input.storeUrl && !/^https:\/\//i.test(input.storeUrl)) throw new Error("Store links must start with https://.");
     const item: WishlistItem = {
       id: input.gameId,
       title: input.title,

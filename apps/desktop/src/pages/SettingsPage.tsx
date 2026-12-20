@@ -21,7 +21,7 @@ function levelIcon(level: CapabilityLevel, label: string) {
 
 const LEVEL_LABEL: Record<CapabilityLevel, string> = {
   supported: "Supported",
-  requires_credentials: "Optional credentials",
+  requires_credentials: "Optional setup",
   unavailable: "Not available",
 };
 
@@ -29,7 +29,7 @@ function PlatformMatrix({ platforms }: { platforms: PlatformDescriptor[] }) {
   return (
     <div className="matrix-wrap">
       <table className="cap-matrix">
-        <caption className="sr-only">Platform integration capability matrix</caption>
+        <caption className="sr-only">How each platform works</caption>
         <thead>
           <tr>
             <th scope="col">Platform</th>
@@ -167,14 +167,14 @@ export function SettingsPage() {
   const syncNow = async () => {
     if (syncing) return;
     if (snapshot.mode === "preview") {
-      toast("Preview mode keeps changes on this device. Cloud sync runs in the desktop app.", "info");
+      toast("Preview mode saves changes only in this browser. Syncing runs in the desktop app.", "info");
       return;
     }
     setSyncing(true);
     const result = await run(() => bridge.syncNow(), { refresh: true });
     if (result) {
       const rejected = result.rejected?.length ?? 0;
-      toast(rejected > 0 ? `Sync finished with ${rejected} rejected ${rejected === 1 ? "record" : "records"}.` : `Sync complete: ${result.pushed} pushed, ${result.pulled} pulled.`, rejected > 0 ? "info" : "success");
+      toast(rejected > 0 ? "Synced. Some changes could not be saved." : "Synced.", rejected > 0 ? "info" : "success");
     }
     setSyncing(false);
   };
@@ -189,14 +189,14 @@ export function SettingsPage() {
     toast("Preview data was reset to the sample library.", "success");
   };
 
-  const syncStateLabel = snapshot.mode === "preview" ? "Local preview only" : snapshot.sync.failed > 0 ? "Needs attention" : snapshot.sync.pending > 0 ? `${snapshot.sync.pending} changes waiting` : snapshot.sync.lastSyncAt ? "Up to date" : "Not synced yet";
+  const syncStateLabel = snapshot.mode === "preview" ? "Preview only" : !snapshot.account ? "Not synced yet" : snapshot.sync.failed > 0 ? "Could not sync" : snapshot.sync.lastSyncAt ? "Synced" : "Not synced yet";
 
   return (
     <div className="page settings-page">
       <header className="page-header">
         <div className="page-header-copy">
           <h1 className="page-title">Settings</h1>
-          <p className="page-desc">Your account, appearance, platform capabilities, and local data. Platform paths never leave this device, and every integration states plainly what it can and cannot do.</p>
+          <p className="page-desc">Your account, appearance, platform support, and saved data. Game paths never leave this PC. Each platform shows plainly what it can and cannot do.</p>
         </div>
       </header>
 
@@ -208,8 +208,8 @@ export function SettingsPage() {
                 <h2 className="panel-title" id="settings-account">Account</h2>
                 <p className="panel-sub">
                   {snapshot.account
-                    ? `Signed in as ${snapshot.account.email}. Display name and bio sync with your profile settings.`
-                    : "Local profile on this PC. Cloud sign-in is optional; Nexora works without an account."}
+                    ? `Signed in as ${snapshot.account.email}. Your name and bio are saved to your account.`
+                    : "Your profile is saved on this PC. Signing in is optional; Nexora works without an account."}
                 </p>
               </div>
               {!snapshot.account ? <span className="badge badge-plum">Optional</span> : null}
@@ -218,11 +218,11 @@ export function SettingsPage() {
               <div className="callout" style={{ marginBottom: 14 }}>
                 <Info size={15} aria-hidden="true" />
                 <span>
-                  <strong>No account needed.</strong> Your library, backlog, and detected playtime stay on this PC.{" "}
+                  <strong>No account needed.</strong> Your library, backlog, and play time stay on this PC.{" "}
                   <button type="button" className="text-link" onClick={openAuth}>
                     Sign in or create an account
                   </button>{" "}
-                  only if you want cloud sync.
+                  only if you want to sync across devices.
                 </span>
               </div>
             ) : null}
@@ -297,12 +297,12 @@ export function SettingsPage() {
                   <div>
                     <label className="field-label" htmlFor="settings-email">Email</label>
                     <input id="settings-email" className="input" value={snapshot.account.email} readOnly disabled aria-describedby="settings-email-hint" />
-                    <p className="field-hint" id="settings-email-hint">Email changes are handled by account management on the cloud service.</p>
+                    <p className="field-hint" id="settings-email-hint">To change your email, manage your account online.</p>
                   </div>
                 ) : (
                   <div>
-                    <span className="field-label">Cloud account</span>
-                    <p className="field-hint" style={{ marginTop: 8 }}>Not signed in. Cloud sync is optional.</p>
+                    <span className="field-label">Account</span>
+                    <p className="field-hint" style={{ marginTop: 8 }}>Not signed in. Syncing is optional.</p>
                   </div>
                 )}
               </div>
@@ -319,7 +319,7 @@ export function SettingsPage() {
                   Save profile
                 </button>
                 {snapshot.account ? (
-                  <button type="button" className="btn btn-ghost" onClick={() => void run(() => bridge.logout(), { success: "Signed out. Your cached library stays on this device." })}>
+                  <button type="button" className="btn btn-ghost" onClick={() => void run(() => bridge.logout(), { success: "Signed out. Your library stays on this PC." })}>
                     <LogOut size={15} aria-hidden="true" /> Sign out
                   </button>
                 ) : null}
@@ -332,16 +332,16 @@ export function SettingsPage() {
               <div>
                 <h2 className="panel-title" id="settings-steam">Steam</h2>
                 <p className="panel-sub">
-                  Connect Steam to add owned games without a Web API key and without a public profile. Installed Steam games show in your Library
-                  from the local scan. The Web API key below is an optional alternative.
+                  Connect Steam to add owned games. You do not need a key or a public profile. Installed Steam games show in your Library
+                  from the scan on this PC. A Steam key below is an optional other way.
                 </p>
               </div>
               <span className="badge badge-plum">Optional</span>
             </div>
             <SteamConnectCard />
             <div className="settings-subsection">
-              <h3 className="panel-title panel-title-sm">Alternative: Steam Web API key</h3>
-              <p className="panel-sub">Optional second path. It needs a public profile and a Steam Web API key.</p>
+              <h3 className="panel-title panel-title-sm">Other option: Steam key</h3>
+              <p className="panel-sub">This way needs a public profile and a Steam key.</p>
             </div>
             <SteamKeySetup />
           </section>
@@ -350,7 +350,7 @@ export function SettingsPage() {
             <div className="widget-head">
               <div>
                 <h2 className="panel-title" id="settings-appearance">Appearance</h2>
-                <p className="panel-sub">Themes set tokens; these preferences tune how the dashboard uses them.</p>
+                <p className="panel-sub">Themes set colors and fonts. These options change how the dashboard looks.</p>
               </div>
               <button type="button" className="section-link" onClick={() => navigate("themes")}>
                 <Palette size={14} aria-hidden="true" /> All themes
@@ -401,7 +401,7 @@ export function SettingsPage() {
               <div className="switch-row appearance-motion">
                 <div className="switch-row-copy">
                   <strong>Reduce motion</strong>
-                  <span>Disables entrance, hover, and transition movement. The operating system’s reduced-motion preference is always respected too.</span>
+                  <span>Turns off entrance, hover, and transition motion. Your system setting for reduced motion is always respected too.</span>
                 </div>
                 <button type="button" className="switch" role="switch" aria-checked={snapshot.appearance.reduceMotion} aria-label="Reduce motion" onClick={() => void setAppearance({ reduceMotion: !snapshot.appearance.reduceMotion })} />
               </div>
@@ -411,16 +411,16 @@ export function SettingsPage() {
           <section className="panel panel-pad" aria-labelledby="settings-platforms">
             <div className="widget-head">
               <div>
-                <h2 className="panel-title" id="settings-platforms">Platform capability matrix</h2>
-                <p className="panel-sub">Every integration states its real limits. A planned platform is never shown as working.</p>
+                <h2 className="panel-title" id="settings-platforms">Platform support</h2>
+                <p className="panel-sub">Each platform shows what it can and cannot do. A planned platform is never shown as working.</p>
               </div>
               <button type="button" className="section-link" onClick={() => navigate("library")}>
-                <RefreshCw size={14} aria-hidden="true" /> Scans are in Library
+                <RefreshCw size={14} aria-hidden="true" /> Scan games in Library
               </button>
             </div>
             <div className="matrix-legend" aria-hidden="true">
               <span><CircleCheck size={15} className="cap-icon supported" /> Supported</span>
-              <span><KeyRound size={15} className="cap-icon credentials" /> Optional credentials</span>
+              <span><KeyRound size={15} className="cap-icon credentials" /> Optional setup</span>
               <span><Minus size={15} className="cap-icon unavailable" /> Not available</span>
             </div>
             <PlatformMatrix platforms={snapshot.platforms} />
@@ -455,22 +455,22 @@ export function SettingsPage() {
           <section className="panel panel-pad" aria-labelledby="settings-sync">
             <div className="widget-head">
               <div>
-                <h2 className="panel-title" id="settings-sync">Sync &amp; local data</h2>
-                <p className="panel-sub">Local SQLite is authoritative. The cloud is a sync partner, not a requirement for your library.</p>
+                <h2 className="panel-title" id="settings-sync">Sync &amp; saved data</h2>
+                <p className="panel-sub">Your library is saved on this PC. Syncing keeps favorites, backlog, collections, and profile details in step with your account.</p>
               </div>
             </div>
             <dl className="sync-facts">
-              <div><dt>Mode</dt><dd>{snapshot.mode === "preview" ? "Browser preview (local only)" : "Desktop core"}</dd></div>
+              <div><dt>App</dt><dd>{snapshot.mode === "preview" ? "Preview" : "Desktop app"}</dd></div>
               <div><dt>Status</dt><dd><span className="sync-facts-dot" data-state={snapshot.mode === "preview" ? "preview" : snapshot.sync.failed > 0 ? "error" : "ok"} aria-hidden="true" />{syncStateLabel}</dd></div>
               <div><dt>Last sync</dt><dd>{snapshot.sync.lastSyncAt ? formatRelative(snapshot.sync.lastSyncAt) : "Never"}</dd></div>
-              <div><dt>Waiting to push</dt><dd className="mono">{snapshot.sync.pending}</dd></div>
-              <div><dt>Rejected / failed</dt><dd className="mono">{snapshot.sync.failed}</dd></div>
-              <div><dt>Pull cursor</dt><dd className="mono">{snapshot.sync.lastPullCursor}</dd></div>
+              <div><dt>Waiting to sync</dt><dd>{snapshot.sync.pending > 0 ? "Yes" : "No"}</dd></div>
+              <div><dt>Sync issues</dt><dd>{snapshot.sync.failed > 0 ? "Yes" : "No"}</dd></div>
+              <div><dt>Saved on this PC</dt><dd>Yes</dd></div>
             </dl>
             {snapshot.sync.lastError ? (
               <div className="callout danger" style={{ marginTop: 12 }}>
                 <CircleAlert size={15} aria-hidden="true" />
-                <span><strong>Last sync error.</strong> {snapshot.sync.lastError}</span>
+                <span><strong>Could not sync.</strong> Check your internet and try again.</span>
               </div>
             ) : null}
             <button type="button" className="btn btn-secondary btn-block" style={{ marginTop: 14 }} onClick={() => void syncNow()} disabled={syncing}>
@@ -478,10 +478,10 @@ export function SettingsPage() {
               {syncing ? "Syncing…" : "Sync now"}
             </button>
             <ul className="sync-notes">
-              <li><ShieldCheck size={14} aria-hidden="true" /> Only favorites, backlog, collections, profile settings, and chosen theme id sync. Installation paths, launch profiles, sessions, and the extension sandbox stay device-local.</li>
-              <li><HardDrive size={14} aria-hidden="true" /> Local database backup exists in the Rust core using SQLite <code>VACUUM INTO</code>. Backup and restore controls are not wired into this UI build yet.</li>
+              <li><ShieldCheck size={14} aria-hidden="true" /> Only favorites, backlog, collections, profile details, and your active theme sync with your account. Game folders, launch profiles, play sessions, and extensions stay on this PC.</li>
+              <li><HardDrive size={14} aria-hidden="true" /> Backup and restore are not ready yet. This version has no backup or restore buttons.</li>
               {snapshot.mode === "preview" ? (
-                <li><Info size={14} aria-hidden="true" /> Preview changes live in this browser’s localStorage. Nothing is uploaded, and no sync is simulated.</li>
+                <li><Info size={14} aria-hidden="true" /> Changes in this preview stay in this browser. Nothing is uploaded.</li>
               ) : null}
             </ul>
           </section>
@@ -495,15 +495,14 @@ export function SettingsPage() {
             </div>
             <dl className="sync-facts">
               <div><dt>Version</dt><dd className="mono">{snapshot.appVersion}</dd></div>
-              <div><dt>Interface</dt><dd>Tauri 2 + React + TypeScript</dd></div>
-              <div><dt>Core</dt><dd>Rust · SQLite · Wasmtime</dd></div>
+              <div><dt>App</dt><dd>Windows desktop</dd></div>
               <div><dt>Active theme</dt><dd>{snapshot.activeTheme.name} v{snapshot.activeTheme.version}</dd></div>
               <div><dt>Profile updated</dt><dd>{formatDate(snapshot.profile.updatedAt)}</dd></div>
             </dl>
             <p className="field-hint" style={{ marginTop: 12 }}>
               {snapshot.mode === "preview"
-                ? "Native bundles must be built on each target operating system. In this browser preview the interface runs against local preview data, not the Rust core."
-                : "This desktop build runs against the Rust core and its local SQLite database on this PC. Platform scans, ownership checks, and launching happen locally."}
+                ? "This is a preview in your browser. It uses sample data, so changes stay in this browser."
+                : "This app runs on this PC. Game scans, ownership checks, and launching all happen on this PC."}
             </p>
           </section>
 
@@ -528,7 +527,7 @@ export function SettingsPage() {
           open
           onClose={() => setResetOpen(false)}
           title="Reset preview data?"
-          description="This clears changes stored in this browser and restores the sample library. It only affects preview data, never a desktop database or cloud account."
+          description="This clears changes saved in this browser and restores the sample library. It does not touch the desktop app or your account."
           footer={
             <>
               <button type="button" className="btn btn-ghost" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button>

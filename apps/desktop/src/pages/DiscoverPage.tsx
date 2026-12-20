@@ -221,7 +221,7 @@ function WishlistFormDialog({ onClose }: { onClose: () => void }) {
         <div className="switch-row">
           <div className="switch-row-copy">
             <strong>Track release date</strong>
-            <span>Saved as a preference. Alerts are delivered only once a notification service is configured.</span>
+            <span>Saved as a preference. Alerts are not available yet.</span>
           </div>
           <button type="button" className="switch" role="switch" aria-checked={releaseNotify} aria-label="Track release date" onClick={() => setReleaseNotify((value) => !value)} disabled={busy} />
         </div>
@@ -283,7 +283,7 @@ export function DiscoverPage() {
       <header className="page-header">
         <div className="page-header-copy">
           <h1 className="page-title">Discover</h1>
-          <p className="page-desc">Find your next game and buy it from the store you trust. Recommendations are ranked on this device from your genres, favorites, playtime, and backlog.</p>
+          <p className="page-desc">Find your next game and buy it from the store you trust. Recommendations are picked on this PC from your genres, favorites, play time, and backlog.</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={() => setWishOpen(true)}>
@@ -297,9 +297,9 @@ export function DiscoverPage() {
         <span>
           <strong>Not a storefront.</strong> Nexora never sells or distributes games.{" "}
           {snapshot.mode === "preview"
-            ? "Catalog entries are sample editorial data in this browser preview."
-            : "Catalog entries come from your Nexora cloud discovery service when it is reachable; the desktop app bundles no catalog rows."}{" "}
-          Store links only appear when you add or a data source provides an official URL.
+            ? "Catalog entries are sample suggestions in this browser preview."
+            : "Catalog entries come from Nexora online when you are connected. The desktop app has no built-in catalog."}{" "}
+          Store links only appear when you add one or Nexora has an official link.
         </span>
       </div>
 
@@ -325,7 +325,7 @@ export function DiscoverPage() {
         <div>
           <h2 className="section-title" id="catalog-heading">{TAB_LABELS[tab]}</h2>
           <p className="section-sub">
-            {tab === "for-you" ? "Local genre matching — no library data leaves this device." : tab === "upcoming" ? "Announced releases, soonest first." : tab === "recent" ? (snapshot.mode === "preview" ? "Newest releases in the sample catalog." : "Newest releases in the cloud catalog.") : "What players are looking at right now."}
+            {tab === "for-you" ? "Matched by genre on this PC. Your library stays on this PC." : tab === "upcoming" ? "Announced releases, soonest first." : tab === "recent" ? (snapshot.mode === "preview" ? "Newest releases in the sample catalog." : "Newest releases in the online catalog.") : "What players are looking at right now."}
           </p>
         </div>
         <span className="faint discover-count">{entries.length} {entries.length === 1 ? "game" : "games"}</span>
@@ -337,7 +337,7 @@ export function DiscoverPage() {
           {snapshot.mode === "desktop" && snapshot.catalog.length === 0 ? (
             <>
               <h3>No catalog entries yet</h3>
-              <p>The discovery catalog is served by your Nexora cloud service and none is cached on this device right now. Your library, backlog, and wishlist still work offline.</p>
+              <p>Discover cannot load games right now. Check your internet and try again. Your library, backlog, and wishlist still work offline.</p>
             </>
           ) : (
             <>
@@ -439,7 +439,7 @@ export function DiscoverPage() {
             <li><span className="badge badge-neutral">Not connected</span> <span>Regional store comparison</span></li>
             <li><span className="badge badge-accent">Stored</span> <span>Your target price, notes, and release preference</span></li>
           </ul>
-          <p className="field-hint">Nexora will not guess prices or scrape fragile storefront pages. Until a store data source is configured on the cloud service, this panel stays honest and your wishlist stays useful.</p>
+          <p className="field-hint">Nexora will not guess prices. Store price tracking is not available yet, but your wishlist still works.</p>
         </aside>
       </div>
 

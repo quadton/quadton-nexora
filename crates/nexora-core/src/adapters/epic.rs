@@ -90,17 +90,17 @@ impl PlatformAdapter for EpicAdapter {
             platform: Platform::Epic,
             display_name: "Epic Games".into(),
             integration_status: "local_only".into(),
-            summary: "Detects installed titles from Epic Games Launcher manifests and launches them through the launcher."
+            summary: "Finds installed Epic Games on this PC and opens them through Epic Games Launcher."
                 .into(),
             capabilities: CapabilityMatrix {
-                authentication: Capability { level: CapabilityLevel::Unavailable, detail: "No supported third-party OAuth flow is exposed for library access.".into() },
-                ownership_verification: Capability { level: CapabilityLevel::Unavailable, detail: "Epic does not publish an official ownership API for third-party launchers.".into() },
-                library_retrieval: Capability { level: CapabilityLevel::Unavailable, detail: "Owned-but-not-installed titles cannot be read without an official API.".into() },
-                installation_detection: Capability { level: CapabilityLevel::Supported, detail: "Reads EpicGamesLauncher manifest .item files. Fixture-tested; not verified against every launcher version.".into() },
-                launching: Capability { level: CapabilityLevel::Supported, detail: "Opens com.epicgames.launcher:// apps URLs. Direct executable launch requires a manifest LaunchExecutable.".into() },
+                authentication: Capability { level: CapabilityLevel::Unavailable, detail: "Epic Games does not offer a way to sign in from other apps.".into() },
+                ownership_verification: Capability { level: CapabilityLevel::Unavailable, detail: "Epic Games does not provide a public way to check owned games.".into() },
+                library_retrieval: Capability { level: CapabilityLevel::Unavailable, detail: "Games you own but have not installed cannot be listed.".into() },
+                installation_detection: Capability { level: CapabilityLevel::Supported, detail: "Finds installed games from Epic Games Launcher files on this PC. Not checked against every launcher version.".into() },
+                launching: Capability { level: CapabilityLevel::Supported, detail: "Opens games through Epic Games Launcher. Starting the game file directly needs a launch path from the launcher.".into() },
                 achievements: Capability { level: CapabilityLevel::Unavailable, detail: "Not provided.".into() },
-                playtime: Capability { level: CapabilityLevel::Supported, detail: "Nexora records detected local play sessions.".into() },
-                metadata: Capability { level: CapabilityLevel::Unavailable, detail: "Only manifest fields such as display name and description are available.".into() },
+                playtime: Capability { level: CapabilityLevel::Supported, detail: "Nexora records play time on this PC.".into() },
+                metadata: Capability { level: CapabilityLevel::Unavailable, detail: "Only the game name and description from the launcher are available.".into() },
             },
         }
     }

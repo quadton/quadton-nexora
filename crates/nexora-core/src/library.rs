@@ -41,14 +41,14 @@ impl ManualGameInput {
     fn validate(&self) -> Result<()> {
         let title = self.title.trim();
         if title.is_empty() || title.chars().count() > 200 {
-            return Err(NexoraError::Validation("title must contain 1 to 200 characters".into()));
+            return Err(NexoraError::Validation("Title must contain 1 to 200 characters".into()));
         }
         if self.install_path.trim().is_empty() || self.install_path.contains('\0') {
-            return Err(NexoraError::Validation("a valid installation path is required".into()));
+            return Err(NexoraError::Validation("Enter a valid installation folder".into()));
         }
         if self.executable_path.is_none() && self.launch_uri.is_none() {
             return Err(NexoraError::Validation(
-                "provide an executable path or a launch URI".into(),
+                "Enter a game file or a launch link".into(),
             ));
         }
         if let Some(uri) = &self.launch_uri {
@@ -112,7 +112,7 @@ impl Library {
                 install_path: input.install_path,
                 executable_path: input.executable_path,
                 launch_uri: input.launch_uri,
-                label: "Manual installation".into(),
+                label: "Hand-added game".into(),
             }),
         };
         let (game_id, _, _) = import_one(&tx, &discovered, now)?;
@@ -133,7 +133,7 @@ impl Library {
         now: DateTime<Utc>,
     ) -> Result<(String, usize)> {
         if external_account_id.trim().is_empty() {
-            return Err(NexoraError::Validation("external account id is required".into()));
+            return Err(NexoraError::Validation("Enter your account ID".into()));
         }
         let mut conn = self.db.lock()?;
         let tx = conn.transaction()?;
@@ -649,7 +649,7 @@ fn game_id_for_identity(conn: &Connection, platform: Platform, platform_game_id:
 fn import_one(conn: &Connection, game: &DiscoveredGame, now: DateTime<Utc>) -> Result<(String, bool, Option<String>)> {
     let timestamp = rfc3339(now);
     if game.platform_game_id.trim().is_empty() || game.title.trim().is_empty() {
-        return Err(NexoraError::Validation("adapter returned a game without id or title".into()));
+        return Err(NexoraError::Validation("A platform returned a game without a name".into()));
     }
     let existing_game: Option<String> = conn
         .query_row(
@@ -929,7 +929,7 @@ pub(crate) fn load_launch_profiles(conn: &Connection, game_id: &str) -> Result<V
             game_id,
             installation_id,
             name,
-            launch_method: method.parse().map_err(|_| NexoraError::Internal("invalid launch method stored".into()))?,
+            launch_method: method.parse().map_err(|_| NexoraError::Internal("A saved launch option is not valid".into()))?,
             arguments: serde_json::from_str(&args).unwrap_or_default(),
             is_default: is_default != 0,
             created_at,

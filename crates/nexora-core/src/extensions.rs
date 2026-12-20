@@ -96,11 +96,11 @@ impl Capability {
     pub fn description(self) -> &'static str {
         match self {
             Self::LibraryRead => "Read the number of games in your library.",
-            Self::StatsRead => "Read your total detected playtime.",
-            Self::EventsRead => "Receive game launch and session events (reserved; no host function in 0.1).",
-            Self::Network => "Make network requests (reserved; no network host function exists in 0.1).",
-            Self::FilesystemRead => "Read files you select (reserved; no filesystem host function exists in 0.1).",
-            Self::FilesystemWrite => "Write files you select (reserved; no filesystem host function exists in 0.1).",
+            Self::StatsRead => "Read your total play time on this PC.",
+            Self::EventsRead => "Receive game start and close events. Not available yet.",
+            Self::Network => "Use the internet. Not available yet.",
+            Self::FilesystemRead => "Read files you select. Not available yet.",
+            Self::FilesystemWrite => "Write files you select. Not available yet.",
         }
     }
 }
@@ -200,19 +200,19 @@ fn valid_entrypoint(entry: &str) -> bool {
 
 pub fn validate_manifest(manifest: &ExtensionManifest) -> Result<()> {
     if manifest.schema_version != SCHEMA_VERSION {
-        return Err(NexoraError::Validation("extension schemaVersion must be 1.0".into()));
+        return Err(NexoraError::Validation("Extension file version must be 1.0".into()));
     }
     if manifest.api_version != API_VERSION {
         return Err(NexoraError::Validation(format!(
-            "extension API version '{}' is not supported (expected {API_VERSION})",
+            "Extension version '{}' is not supported. This app needs version {API_VERSION}.",
             manifest.api_version
         )));
     }
     if !valid_id(&manifest.id) {
-        return Err(NexoraError::Validation("extension id must be 2-64 lowercase letters, digits, '-' or '_'".into()));
+        return Err(NexoraError::Validation("Extension ID must be 2-64 lowercase letters, numbers, '-' or '_'".into()));
     }
     if manifest.name.trim().is_empty() || manifest.name.chars().count() > 60 {
-        return Err(NexoraError::Validation("extension name must contain 1 to 60 characters".into()));
+        return Err(NexoraError::Validation("Extension name must contain 1 to 60 characters".into()));
     }
     let version_ok = manifest.version.split(['-', '+']).next().map(|core| {
         let mut parts = core.split('.');
@@ -222,34 +222,34 @@ pub fn validate_manifest(manifest: &ExtensionManifest) -> Result<()> {
             && parts.next().is_none()
     }).unwrap_or(false);
     if !version_ok {
-        return Err(NexoraError::Validation("extension version must use semantic versioning".into()));
+        return Err(NexoraError::Validation("Extension version must be a number like 1.0.0".into()));
     }
     if manifest.author.trim().is_empty() || manifest.author.chars().count() > 60 {
-        return Err(NexoraError::Validation("extension author must contain 1 to 60 characters".into()));
+        return Err(NexoraError::Validation("Extension author must contain 1 to 60 characters".into()));
     }
     if !valid_entrypoint(&manifest.entrypoint) {
-        return Err(NexoraError::Validation("entrypoint must be a relative .wasm file name".into()));
+        return Err(NexoraError::Validation("The start file must be a relative .wasm file name".into()));
     }
     if !(MIN_FUEL..=MAX_FUEL).contains(&manifest.limits.fuel) {
         return Err(NexoraError::Validation(format!(
-            "fuel limit must be between {MIN_FUEL} and {MAX_FUEL}"
+            "The work limit must be between {MIN_FUEL} and {MAX_FUEL}"
         )));
     }
     if !(MIN_MEMORY_MB..=MAX_MEMORY_MB).contains(&manifest.limits.memory_mb) {
         return Err(NexoraError::Validation(format!(
-            "memory limit must be between {MIN_MEMORY_MB} and {MAX_MEMORY_MB} MB"
+            "The memory limit must be between {MIN_MEMORY_MB} and {MAX_MEMORY_MB} MB"
         )));
     }
     let mut seen = HashSet::new();
     for permission in &manifest.permissions {
         if !seen.insert(*permission) {
-            return Err(NexoraError::Validation(format!("permission '{}' is listed twice", permission.as_str())));
+            return Err(NexoraError::Validation(format!("The permission '{}' is listed twice", permission.as_str())));
         }
     }
     if let Some(homepage) = &manifest.homepage {
         let lower = homepage.to_lowercase();
         if !(lower.starts_with("https://") || lower.starts_with("http://")) || homepage.len() > 300 {
-            return Err(NexoraError::Validation("homepage must be an http(s) URL".into()));
+            return Err(NexoraError::Validation("The web link must start with http:// or https://".into()));
         }
     }
     Ok(())
@@ -257,7 +257,7 @@ pub fn validate_manifest(manifest: &ExtensionManifest) -> Result<()> {
 
 pub fn parse_manifest(json: &str) -> Result<ExtensionManifest> {
     let manifest: ExtensionManifest = serde_json::from_str(json)
-        .map_err(|e| NexoraError::Validation(format!("extension manifest is not valid: {e}")))?;
+        .map_err(|e| NexoraError::Validation(format!("Extension file could not be read. {e}")))?;
     validate_manifest(&manifest)?;
     Ok(manifest)
 }
@@ -354,18 +354,18 @@ impl ExtensionService {
     pub fn install(&self, manifest_json: &str, package_path: &Path, now: DateTime<Utc>) -> Result<ExtensionView> {
         let manifest = parse_manifest(manifest_json)?;
         if !package_path.is_file() {
-            return Err(NexoraError::Validation("extension package was not found".into()));
+            return Err(NexoraError::Validation("The extension file was not found".into()));
         }
         let metadata = std::fs::metadata(package_path)?;
         if metadata.len() as usize > MAX_PACKAGE_BYTES {
-            return Err(NexoraError::Validation("extension package exceeds 4 MiB".into()));
+            return Err(NexoraError::Validation("The extension file is larger than 4 MB".into()));
         }
         let bytes = std::fs::read(package_path)?;
         // Validate that the package is WebAssembly before it enters the store. WAT text is accepted
         // only for bundled development samples; it is compiled once here and never on every run.
         let wasm = wasm_bytes(&bytes, package_path)?;
         let engine = build_engine()?;
-        Module::new(&engine, &wasm).map_err(|e| NexoraError::Validation(format!("extension package is not valid WebAssembly: {e}")))?;
+        Module::new(&engine, &wasm).map_err(|e| NexoraError::Validation(format!("The extension file is not valid. {e}")))?;
 
         let existing: Option<String> = {
             let conn = self.db.lock()?;
@@ -414,8 +414,8 @@ impl ExtensionService {
         let manifest: ExtensionManifest = serde_json::from_str(&manifest_json)?;
         if !manifest.permissions.contains(&capability) {
             return Err(NexoraError::PermissionDenied(format!(
-                "extension {id} does not declare '{}'",
-                capability.as_str()
+                "This extension does not ask for '{}'",
+                capability.description()
             )));
         }
         conn.execute(
@@ -433,7 +433,7 @@ impl ExtensionService {
             params![rfc3339(now), id, capability.as_str()],
         )?;
         if changed == 0 {
-            return Err(NexoraError::NotFound("active permission grant".into()));
+            return Err(NexoraError::NotFound("That permission is not on".into()));
         }
         Ok(())
     }
@@ -450,17 +450,17 @@ impl ExtensionService {
     /// Executes an extension in a fresh Wasmtime store. No instance state survives between runs.
     pub fn run(&self, id: &str, input_json: &str) -> Result<ExtensionRunResult> {
         if input_json.len() > MAX_INPUT_BYTES {
-            return Err(NexoraError::Validation("extension input exceeds 64 KiB".into()));
+            return Err(NexoraError::Validation("The extension input is larger than 64 KB".into()));
         }
         let view = self.get(id)?;
         if !view.enabled {
-            return Err(NexoraError::Extension(format!("extension '{id}' is disabled")));
+            return Err(NexoraError::Extension("This extension is disabled".into()));
         }
         validate_manifest(&view.manifest)?;
         let bytes = std::fs::read(&view.package_path)
-            .map_err(|e| NexoraError::Extension(format!("cannot read extension package: {e}")))?;
+            .map_err(|e| NexoraError::Extension(format!("Could not read the extension file. {e}")))?;
         if bytes.len() > MAX_PACKAGE_BYTES {
-            return Err(NexoraError::Extension("extension package exceeds 4 MiB".into()));
+            return Err(NexoraError::Extension("The extension file is larger than 4 MB".into()));
         }
         let wasm = wasm_bytes(&bytes, Path::new(&view.package_path))?;
 
@@ -477,14 +477,14 @@ impl ExtensionService {
 
         let engine = build_engine()?;
         let module = Module::new(&engine, &wasm)
-            .map_err(|e| NexoraError::Extension(format!("cannot load extension module: {e}")))?;
+            .map_err(|e| NexoraError::Extension(format!("Could not start the extension. {e}")))?;
         let mut linker: Linker<HostState> = Linker::new(&engine);
 
         linker
             .func_wrap("env", "nexora_emit", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> wasmtime::Result<()> {
                 let chunk = read_guest(&mut caller, ptr, len)?;
                 if caller.data().output.len() + chunk.len() > MAX_OUTPUT_BYTES {
-                    return Err(wasmtime::Error::msg("extension output exceeds 64 KiB"));
+                    return Err(wasmtime::Error::msg("The extension output is larger than 64 KB"));
                 }
                 caller.data_mut().output.push_str(&chunk);
                 Ok(())
@@ -531,31 +531,31 @@ impl ExtensionService {
         store.limiter(|state| &mut state.limits);
         store
             .set_fuel(view.manifest.limits.fuel)
-            .map_err(|e| NexoraError::Extension(format!("cannot set extension fuel: {e}")))?;
+            .map_err(|e| NexoraError::Extension(format!("Could not set the extension work limit. {e}")))?;
 
         let outcome: wasmtime::Result<Value> = (|| {
             let instance = linker.instantiate(&mut store, &module)?;
             let memory = instance
                 .get_memory(&mut store, "memory")
-                .ok_or_else(|| wasmtime::Error::msg("extension must export its linear memory"))?;
+                .ok_or_else(|| wasmtime::Error::msg("The extension is not valid"))?;
             let alloc = instance.get_typed_func::<i32, i32>(&mut store, "nexora_alloc")?;
             let run = instance.get_typed_func::<(i32, i32), i32>(&mut store, "nexora_run")?;
 
             let input_bytes = input_json.as_bytes();
             let input_ptr = alloc.call(&mut store, input_bytes.len() as i32)?;
             if input_ptr < 0 || (input_ptr as usize) + input_bytes.len() > memory.data_size(&store) {
-                return Err(wasmtime::Error::msg("nexora_alloc returned an invalid pointer"));
+                return Err(wasmtime::Error::msg("The extension is not valid"));
             }
             memory.write(&mut store, input_ptr as usize, input_bytes)?;
             let status = run.call(&mut store, (input_ptr, input_bytes.len() as i32))?;
             if status != 0 {
-                return Err(wasmtime::Error::msg(format!("extension returned error status {status}")));
+                return Err(wasmtime::Error::msg(format!("The extension stopped with error code {status}")));
             }
             let output = store.data().output.clone();
             if output.trim().is_empty() {
-                return Err(wasmtime::Error::msg("extension did not emit a JSON result"));
+                return Err(wasmtime::Error::msg("The extension did not return a result"));
             }
-            serde_json::from_str(&output).map_err(|e| wasmtime::Error::msg(format!("extension output is not valid JSON: {e}")))
+            serde_json::from_str(&output).map_err(|e| wasmtime::Error::msg(format!("The extension result could not be read. {e}")))
         })();
 
         let remaining = store.get_fuel().unwrap_or(0);
@@ -570,9 +570,9 @@ impl ExtensionService {
             Err(error) => {
                 let message = error.to_string();
                 if message.contains("permission denied:") {
-                    Err(NexoraError::PermissionDenied(message))
+                    Err(NexoraError::PermissionDenied("This extension does not have permission for that action.".into()))
                 } else if message.contains("fuel") || message.contains("interrupt") {
-                    Err(NexoraError::Extension(format!("extension exceeded its resource limit: {message}")))
+                    Err(NexoraError::Extension("The extension reached its work limit and was stopped.".into()))
                 } else {
                     Err(NexoraError::Extension(message))
                 }
@@ -592,7 +592,7 @@ impl ExtensionService {
 }
 
 fn extension_error(error: wasmtime::Error) -> NexoraError {
-    NexoraError::Extension(format!("cannot prepare extension sandbox: {error}"))
+    NexoraError::Extension(format!("Could not start the extension. {error}"))
 }
 
 fn wasm_bytes(bytes: &[u8], path: &Path) -> Result<Vec<u8>> {
@@ -601,7 +601,7 @@ fn wasm_bytes(bytes: &[u8], path: &Path) -> Result<Vec<u8>> {
     if looks_like_wat {
         wat::parse_bytes(bytes)
             .map(|cow| cow.into_owned())
-            .map_err(|e| NexoraError::Validation(format!("extension WAT is not valid: {e}")))
+            .map_err(|e| NexoraError::Validation(format!("The extension file is not valid. {e}")))
     } else {
         Ok(bytes.to_vec())
     }
@@ -704,7 +704,7 @@ mod tests {
         assert!(view.granted_permissions.is_empty());
         let denied = service.run("reader", "{}").unwrap_err();
         assert!(matches!(denied, NexoraError::PermissionDenied(_)), "got {denied:?}");
-        assert!(denied.to_string().contains("library.read"));
+        assert!(denied.to_string().contains("does not have permission"));
     }
 
     #[test]

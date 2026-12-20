@@ -132,35 +132,35 @@ fn valid_css_value(token: &str, value: &str) -> bool {
 pub fn validate_theme(manifest: &ThemeManifest) -> Result<()> {
     if manifest.schema_version != SCHEMA_VERSION {
         return Err(NexoraError::Validation(format!(
-            "theme schemaVersion must be {SCHEMA_VERSION}"
+            "Theme file version must be {SCHEMA_VERSION}"
         )));
     }
     if !valid_id(&manifest.id) {
-        return Err(NexoraError::Validation("theme id must be 2-48 lowercase letters, digits, or hyphens".into()));
+        return Err(NexoraError::Validation("Theme ID must be 2-48 lowercase letters, numbers, or hyphens".into()));
     }
     if manifest.name.trim().is_empty() || manifest.name.chars().count() > 60 {
-        return Err(NexoraError::Validation("theme name must contain 1 to 60 characters".into()));
+        return Err(NexoraError::Validation("Theme name must contain 1 to 60 characters".into()));
     }
     if manifest.author.trim().is_empty() || manifest.author.chars().count() > 60 {
-        return Err(NexoraError::Validation("theme author must contain 1 to 60 characters".into()));
+        return Err(NexoraError::Validation("Theme author must contain 1 to 60 characters".into()));
     }
     if manifest.description.chars().count() > 280 {
-        return Err(NexoraError::Validation("theme description must be at most 280 characters".into()));
+        return Err(NexoraError::Validation("Theme description must be at most 280 characters".into()));
     }
     if parse_semver(&manifest.version).is_none() {
-        return Err(NexoraError::Validation("theme version must use semantic versioning".into()));
+        return Err(NexoraError::Validation("Theme version must be a number like 1.0.0".into()));
     }
     let Some(min_app) = parse_semver(&manifest.compatibility.min_app_version) else {
-        return Err(NexoraError::Validation("compatibility.minAppVersion must be a semantic version".into()));
+        return Err(NexoraError::Validation("Minimum app version must be a number like 1.0.0".into()));
     };
     if min_app > APP_VERSION {
         return Err(NexoraError::Validation(format!(
-            "theme requires Nexora {} or newer; this app is {}.{}.{}",
+            "This theme needs Nexora {} or newer. This app is {}.{}.{}.",
             manifest.compatibility.min_app_version, APP_VERSION.0, APP_VERSION.1, APP_VERSION.2
         )));
     }
     if !matches!(manifest.compatibility.color_mode.as_str(), "dark" | "light") {
-        return Err(NexoraError::Validation("compatibility.colorMode must be dark or light".into()));
+        return Err(NexoraError::Validation("Color mode must be dark or light".into()));
     }
     for (name, color) in [
         ("background", &manifest.preview.background),
@@ -169,18 +169,18 @@ pub fn validate_theme(manifest: &ThemeManifest) -> Result<()> {
         ("text", &manifest.preview.text),
     ] {
         if !valid_hex_color(color) {
-            return Err(NexoraError::Validation(format!("preview.{name} must be a #RRGGBB color")));
+            return Err(NexoraError::Validation(format!("Preview color {name} must be a six-digit hex color like #1A2B3C")));
         }
     }
     if manifest.tokens.is_empty() || manifest.tokens.len() > 80 {
-        return Err(NexoraError::Validation("theme must define 1 to 80 tokens".into()));
+        return Err(NexoraError::Validation("Theme must define 1 to 80 style settings".into()));
     }
     for (token, value) in &manifest.tokens {
         if !ALLOWED_TOKENS.contains(&token.as_str()) {
-            return Err(NexoraError::Validation(format!("theme token '{token}' is not allowed")));
+            return Err(NexoraError::Validation(format!("Style setting '{token}' is not allowed")));
         }
         if !valid_css_value(token, value) {
-            return Err(NexoraError::Validation(format!("theme token '{token}' has an unsafe or invalid value")));
+            return Err(NexoraError::Validation(format!("Style setting '{token}' has an unsafe or invalid value")));
         }
     }
     Ok(())
@@ -188,10 +188,10 @@ pub fn validate_theme(manifest: &ThemeManifest) -> Result<()> {
 
 pub fn parse_theme(json: &str) -> Result<ThemeManifest> {
     if json.len() > MAX_THEME_BYTES {
-        return Err(NexoraError::Validation("theme manifest exceeds 32 KiB".into()));
+        return Err(NexoraError::Validation("Theme file is larger than 32 KB".into()));
     }
     let manifest: ThemeManifest = serde_json::from_str(json)
-        .map_err(|e| NexoraError::Validation(format!("theme manifest is not valid: {e}")))?;
+        .map_err(|e| NexoraError::Validation(format!("Theme file could not be read. {e}")))?;
     validate_theme(&manifest)?;
     Ok(manifest)
 }
@@ -242,7 +242,7 @@ impl ThemeService {
         let mut themes = Vec::with_capacity(rows.len());
         for (json, source, installed_at) in rows {
             let manifest: ThemeManifest = serde_json::from_str(&json)
-                .map_err(|e| NexoraError::Internal(format!("stored theme is corrupt: {e}")))?;
+                .map_err(|e| NexoraError::Internal(format!("A saved theme is damaged. {e}")))?;
             let is_active = manifest.id == active;
             themes.push(ThemeView { manifest, source, active: is_active, installed_at });
         }
@@ -261,7 +261,7 @@ impl ThemeService {
         let json: String = conn
             .query_row("SELECT manifest_json FROM themes WHERE id = ?1", [&id], |row| row.get(0))
             .optional()?
-            .ok_or_else(|| NexoraError::NotFound(format!("active theme '{id}'")))?;
+            .ok_or_else(|| NexoraError::NotFound(format!("Theme '{id}'")))?;
         let manifest: ThemeManifest = serde_json::from_str(&json)?;
         validate_theme(&manifest)?;
         Ok(manifest)
@@ -284,7 +284,7 @@ impl ThemeService {
         // A built-in id cannot be replaced by a community package.
         let stored_source: String = tx.query_row("SELECT source FROM themes WHERE id = ?1", [&manifest.id], |r| r.get(0))?;
         if stored_source == "builtin" {
-            return Err(NexoraError::Conflict("built-in theme ids are reserved".into()));
+            return Err(NexoraError::Conflict("Built-in themes cannot be replaced".into()));
         }
         tx.commit()?;
         drop(conn);
@@ -296,7 +296,7 @@ impl ThemeService {
         let conn = self.db.lock()?;
         let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM themes WHERE id = ?1)", [theme_id], |r| r.get(0))?;
         if !exists {
-            return Err(NexoraError::NotFound(format!("theme {theme_id}")));
+            return Err(NexoraError::NotFound(format!("Theme '{theme_id}'")));
         }
         drop(conn);
         self.db.set_setting("active_theme", theme_id)
@@ -308,14 +308,14 @@ impl ThemeService {
             .query_row("SELECT source FROM themes WHERE id = ?1", [theme_id], |row| row.get(0))
             .optional()?;
         let Some(source) = source else {
-            return Err(NexoraError::NotFound(format!("theme {theme_id}")));
+            return Err(NexoraError::NotFound(format!("Theme '{theme_id}'")));
         };
         if source == "builtin" {
-            return Err(NexoraError::PermissionDenied("built-in themes cannot be removed".into()));
+            return Err(NexoraError::PermissionDenied("Built-in themes cannot be removed".into()));
         }
         drop(conn);
         if self.active_id()? == theme_id {
-            return Err(NexoraError::Conflict("activate another theme before removing this one".into()));
+            return Err(NexoraError::Conflict("Activate another theme before removing this one".into()));
         }
         self.db.lock()?.execute("DELETE FROM themes WHERE id = ?1", [theme_id])?;
         Ok(())

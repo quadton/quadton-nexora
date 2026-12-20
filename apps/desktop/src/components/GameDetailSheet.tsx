@@ -166,11 +166,11 @@ export function GameDetailSheet() {
       return;
     }
     if (profileMethod === "platform_uri" && !detail.installations.some((item) => item.launchUri)) {
-      setProfileError("This installation has no platform launch URI. Choose direct executable instead.");
+      setProfileError("This install has no launch link. Choose “Start game file” instead.");
       return;
     }
     if (profileMethod === "direct_executable" && !detail.installations.some((item) => item.executablePath)) {
-      setProfileError("No executable path is known for this game. Choose the platform launcher instead.");
+      setProfileError("No game file is known for this game. Choose “Open in launcher” instead.");
       return;
     }
     setSavingProfile(true);
@@ -226,7 +226,7 @@ export function GameDetailSheet() {
               <p className="detail-byline">
                 {game.developer ?? "Unknown developer"}
                 {game.releaseDate ? ` · ${formatDate(game.releaseDate, { year: "numeric", month: "short" })}` : ""}
-                {game.totalPlaytimeSeconds > 0 ? ` · ${formatPlaytime(game.totalPlaytimeSeconds)} detected` : ""}
+                {game.totalPlaytimeSeconds > 0 ? ` · ${formatPlaytime(game.totalPlaytimeSeconds)} played` : ""}
               </p>
             </div>
           </div>
@@ -263,7 +263,7 @@ export function GameDetailSheet() {
               {!summary ? (
                 <div className="callout warning" style={{ marginBottom: 14 }}>
                   <Info size={15} aria-hidden="true" />
-                  <span>This game is not in the current library snapshot. Reopen the library to refresh.</span>
+                  <span>This game is no longer in your library. Reopen the library to refresh.</span>
                 </div>
               ) : null}
 
@@ -292,8 +292,8 @@ export function GameDetailSheet() {
                   <Info size={15} aria-hidden="true" />
                   <span>
                     {detail.ownershipVerified
-                      ? "You own this game, but no installation was found on this device. Install it in its original platform, then scan again."
-                      : "No installation was found on this device. If you own it elsewhere, use “Add a game” in the Library to register a local installation."}
+                      ? "You own this game, but no install was found on this PC. Install it in its original platform, then scan again."
+                      : "No install was found on this PC. If you own it elsewhere, use “Add a game” in the Library to add it."}
                   </span>
                 </div>
               ) : (
@@ -318,10 +318,10 @@ export function GameDetailSheet() {
                         Launch profile
                       </label>
                       <select id="detail-profile" className="select select-sm" value={effectiveProfileId} onChange={(event) => setProfileId(event.target.value)}>
-                        <option value="">Platform default</option>
+                        <option value="">Default</option>
                         {detail.launchProfiles.map((profile) => (
                           <option key={profile.id} value={profile.id}>
-                            {profile.name} · {profile.launchMethod === "direct_executable" ? "Direct" : "Platform"} {profile.arguments.length ? `(${profile.arguments.join(" ")})` : ""}
+                            {profile.name} · {profile.launchMethod === "direct_executable" ? "Game file" : "Launcher"} {profile.arguments.length ? `(${profile.arguments.join(" ")})` : ""}
                           </option>
                         ))}
                       </select>
@@ -412,7 +412,7 @@ export function GameDetailSheet() {
                       </div>
                     </>
                   ) : (
-                    <p className="field-hint">Choose a status to add this game to your backlog. Your notes, progress, and completion date sync across devices.</p>
+                    <p className="field-hint">Choose a status to add this game to your backlog. Your notes, progress, and completion date sync with your account.</p>
                   )}
                 </div>
               </section>
@@ -421,7 +421,7 @@ export function GameDetailSheet() {
                 <div className="detail-section-head">
                   <div>
                     <h3 id={`collections-${detail.id}-heading`}>Collections</h3>
-                    <p>Organize freely. Collections never change ownership verification.</p>
+                    <p>Organize freely. Collections never change whether you own a game.</p>
                   </div>
                   <button
                     type="button"
@@ -459,7 +459,7 @@ export function GameDetailSheet() {
                 <div className="detail-section-head">
                   <div>
                     <h3 id={`installs-${detail.id}-heading`}>Installations &amp; launch profiles</h3>
-                    <p>Device-local only. Paths and launch profiles are never uploaded or synced.</p>
+                    <p>Saved only on this PC. Folder paths and launch profiles are never uploaded or synced.</p>
                   </div>
                   {detail.installations.length > 0 ? (
                     <button type="button" className="section-link" onClick={() => setShowProfileForm((value) => !value)} aria-expanded={showProfileForm}>
@@ -469,7 +469,7 @@ export function GameDetailSheet() {
                 </div>
 
                 {detail.installations.length === 0 ? (
-                  <p className="field-hint">No installation is registered on this device.</p>
+                  <p className="field-hint">No install is saved on this PC.</p>
                 ) : (
                   <ul className="install-list">
                     {detail.installations.map((installation) => (
@@ -487,7 +487,7 @@ export function GameDetailSheet() {
                         </div>
                         <div className="install-meta faint detail-small">
                           Last seen {formatRelative(installation.lastSeenAt)}
-                          {installation.launchUri ? ` · Launch URI ${installation.launchUri}` : ""}
+                          {installation.launchUri ? ` · Launch link ${installation.launchUri}` : ""}
                         </div>
                       </li>
                     ))}
@@ -508,8 +508,8 @@ export function GameDetailSheet() {
                           Launch method
                         </label>
                         <select id="profile-method" className="select select-sm" value={profileMethod} onChange={(event) => setProfileMethod(event.target.value as LaunchMethod)} disabled={savingProfile}>
-                          <option value="platform_uri">Platform launcher</option>
-                          <option value="direct_executable">Direct executable</option>
+                          <option value="platform_uri">Open in launcher</option>
+                          <option value="direct_executable">Start game file</option>
                         </select>
                       </div>
                     </div>
@@ -518,7 +518,7 @@ export function GameDetailSheet() {
                         Arguments
                       </label>
                       <input id="profile-args" className="input input-sm mono" value={profileArgs} onChange={(event) => setProfileArgs(event.target.value)} placeholder="--windowed --no-overlay" disabled={savingProfile} />
-                      <p className="field-hint">Split on spaces. Arguments are passed as an array, never through a shell. Shell operators are not interpreted.</p>
+                      <p className="field-hint">Separate arguments with spaces. Nexora passes them to the game safely and does not run commands.</p>
                     </div>
                     <div className="switch-row">
                       <div className="switch-row-copy">
@@ -551,7 +551,7 @@ export function GameDetailSheet() {
                         <div>
                           <strong>{profile.name}</strong>
                           <span>
-                            {profile.launchMethod === "direct_executable" ? "Direct executable" : "Platform launcher"}
+                            {profile.launchMethod === "direct_executable" ? "Start game file" : "Open in launcher"}
                             {profile.arguments.length ? ` · ${profile.arguments.join(" ")}` : ""}
                           </span>
                         </div>
@@ -566,7 +566,7 @@ export function GameDetailSheet() {
                 <div className="detail-section-head">
                   <div>
                     <h3 id={`meta-${detail.id}-heading`}>Details &amp; sources</h3>
-                    <p>Ownership verification, detected installations, and metadata are stored as separate facts.</p>
+                    <p>Owned games, installed games, and game details are kept separate.</p>
                   </div>
                 </div>
                 <dl className="meta-grid">
@@ -596,7 +596,7 @@ export function GameDetailSheet() {
                   </div>
                   {detail.platformPlaytime?.some((entry) => entry.playtimeMinutes > 0) ? (
                     <div>
-                      <dt>Platform-reported playtime</dt>
+                      <dt>Play time from platforms</dt>
                       <dd>
                         {detail.platformPlaytime
                           .filter((entry) => entry.playtimeMinutes > 0)
@@ -631,7 +631,7 @@ export function GameDetailSheet() {
               <div className="callout detail-sync-note">
                 <Layers size={15} aria-hidden="true" />
                 <span>
-                  <strong>What syncs:</strong> favorites, backlog status and notes, collections, and profile settings. <strong>What stays here:</strong> installation paths, detected sessions, and launch profiles.
+                  <strong>Syncs with your account:</strong> favorites, backlog status and notes, collections, and profile details. <strong>Saved only on this PC:</strong> game folders, play sessions, and launch profiles.
                 </span>
               </div>
             </>

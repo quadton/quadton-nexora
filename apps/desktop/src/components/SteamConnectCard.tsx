@@ -27,7 +27,7 @@ export function SteamConnectCard() {
       const report = await bridge.connectSteamWeb();
       await refresh();
       toast(
-        `Steam connected as ${report.displayName}. ${report.ownedGames} owned ${report.ownedGames === 1 ? "game" : "games"} saved to your local library.`,
+        `Steam connected as ${report.displayName}. ${report.ownedGames} owned ${report.ownedGames === 1 ? "game" : "games"} saved to your library.`,
         "success",
       );
     } catch (caught) {
@@ -51,7 +51,7 @@ export function SteamConnectCard() {
       const report = await bridge.refreshSteamWeb();
       await refresh();
       toast(
-        `Steam library refreshed: ${report.ownedGames} owned ${report.ownedGames === 1 ? "game" : "games"} in your local library.`,
+        `Steam library refreshed: ${report.ownedGames} owned ${report.ownedGames === 1 ? "game" : "games"} in your library.`,
         "success",
       );
     } catch (caught) {
@@ -73,7 +73,7 @@ export function SteamConnectCard() {
     try {
       await bridge.disconnectSteam();
       await refresh();
-      toast("Steam disconnected. Sign-in cookies were removed from your system credential store. Saved games stay in your Library.", "success");
+      toast("Steam disconnected. Sign-in details were removed from this PC. Saved games stay in your Library.", "success");
     } catch (caught) {
       setError(errorText(caught, "Steam could not be disconnected. Try again."));
     } finally {
@@ -90,7 +90,7 @@ export function SteamConnectCard() {
             <strong>Steam account connected.</strong> {account.displayName ?? "Steam account"}
             {account.externalAccountId ? <span className="mono"> · {account.externalAccountId}</span> : null} · {account.verifiedGames} owned{" "}
             {account.verifiedGames === 1 ? "game" : "games"} in your library
-            {account.lastSyncedAt ? ` · last synced ${formatRelative(account.lastSyncedAt)}` : ""}.
+            {account.lastSyncedAt ? ` · last checked ${formatRelative(account.lastSyncedAt)}` : ""}.
           </span>
         </div>
       ) : (
@@ -98,8 +98,8 @@ export function SteamConnectCard() {
           <ShieldCheck size={15} aria-hidden="true" />
           <span>
             <strong>Connect Steam to add your owned games.</strong> A separate window opens the real Steam sign-in page for QR sign-in or your
-            Steam email, password, and Steam Guard code. Nexora stays local: it reads owned games and playtime only when you click Connect or
-            Refresh, changes nothing on your Steam account, and keeps sign-in cookies in your system credential store, never in the database.
+            Steam email, password, and Steam Guard code. Nexora reads owned games and play time only when you click Connect or
+            Refresh. It changes nothing on your Steam account and keeps sign-in details safe on this PC.
           </span>
         </div>
       )}
@@ -124,8 +124,8 @@ export function SteamConnectCard() {
         )}
         <span className="field-hint steam-connect-hint">
           {snapshot.mode === "preview"
-            ? "Preview: simulates the Steam connection with sample titles. No Steam sign-in happens in the browser."
-            : "Read-only. Nothing runs in the background; Steam is contacted only when you click Connect or Refresh."}
+            ? "Preview: shows a sample Steam connection with sample games. No Steam sign-in happens here."
+            : "Read-only. Nothing runs in the background. Nexora contacts Steam only when you click Connect or Refresh."}
         </span>
       </div>
 

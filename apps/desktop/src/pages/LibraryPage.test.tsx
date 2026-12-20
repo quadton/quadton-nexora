@@ -34,14 +34,14 @@ describe("LibraryPage without a Steam key", () => {
 
     expect(await screen.findByRole("heading", { name: "No games in your library yet" })).toBeInTheDocument();
     expect(
-      screen.getByText("Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime."),
+      screen.getByText("Games installed on this PC show up here. Connect Steam only if you want owned games and Steam play time."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Steam Web API key/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/SteamID64/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Steam key/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Steam ID/i)).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Scan platforms" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Add a game" }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Steam key (optional)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect Steam" })).toBeInTheDocument();
   });
 
   it("shows installed-only games as installed and unverified, with the key clearly optional", async () => {
@@ -62,7 +62,7 @@ describe("LibraryPage without a Steam key", () => {
     renderLibrary(snapshot);
 
     expect(await screen.findByText("Local Installed Game")).toBeInTheDocument();
-    expect(screen.getByText(/Steam owned games are not connected; a Steam Web API key is optional\./)).toBeInTheDocument();
+    expect(screen.getByText(/Steam owned games are not added yet\./)).toBeInTheDocument();
     expect(screen.queryByTitle("Ownership verified")).not.toBeInTheDocument();
     expect(screen.queryByText("Ownership verified")).not.toBeInTheDocument();
     // The installed card still offers launch and favorites.
@@ -83,7 +83,7 @@ describe("LibraryPage without a Steam key", () => {
     const snapshot = await baseSnapshot({ games: [installedOnly], collections: [], platformAccounts: [] });
     renderLibrary(snapshot);
 
-    await user.click(await screen.findByRole("button", { name: "Add a Steam key" }));
+    await user.click(await screen.findByRole("button", { name: "Connect Steam" }));
     await waitFor(() => expect(window.location.hash).toBe("#/settings"));
   });
 
@@ -94,7 +94,7 @@ describe("LibraryPage without a Steam key", () => {
 
     await user.click((await screen.findAllByRole("button", { name: "Scan platforms" }))[0]);
     expect(screen.getByRole("heading", { name: "Steam owned games (optional)" })).toBeInTheDocument();
-    expect(screen.getByText(/Installed Steam games appear from the local scan without a key\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Open Steam key setup/i })).toBeInTheDocument();
+    expect(screen.getByText(/Installed Steam games appear from the scan on this PC without a key\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open Steam setup/i })).toBeInTheDocument();
   });
 });

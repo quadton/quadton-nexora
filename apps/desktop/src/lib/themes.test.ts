@@ -25,17 +25,17 @@ describe("validateTheme", () => {
   });
 
   it("rejects malformed identity fields", () => {
-    expect(() => validateTheme(null)).toThrow(/JSON object/);
-    expect(() => validateTheme(themeWith({ schemaVersion: "2.0" }))).toThrow(/schemaVersion/);
-    expect(() => validateTheme(themeWith({ id: "Bad_ID" }))).toThrow(/id must be/);
+    expect(() => validateTheme(null)).toThrow(/contain a theme/);
+    expect(() => validateTheme(themeWith({ schemaVersion: "2.0" }))).toThrow(/version must be 1.0/);
+    expect(() => validateTheme(themeWith({ id: "Bad_ID" }))).toThrow(/ID must be/);
     expect(() => validateTheme(themeWith({ name: "" }))).toThrow(/name/);
-    expect(() => validateTheme(themeWith({ version: "1.0" }))).toThrow(/semantic versioning/);
+    expect(() => validateTheme(themeWith({ version: "1.0" }))).toThrow(/number like 1.0.0/);
     expect(() => validateTheme(themeWith({ author: " " }))).toThrow(/author/);
   });
 
   it("rejects unsupported compatibility and preview values", () => {
-    expect(() => validateTheme(themeWith({ compatibility: { minAppVersion: "next", colorMode: "dark" } }))).toThrow(/minAppVersion/);
-    expect(() => validateTheme(themeWith({ compatibility: { minAppVersion: "0.1.0", colorMode: "sepia" } }))).toThrow(/colorMode/);
+    expect(() => validateTheme(themeWith({ compatibility: { minAppVersion: "next", colorMode: "dark" } }))).toThrow(/Minimum app version/);
+    expect(() => validateTheme(themeWith({ compatibility: { minAppVersion: "0.1.0", colorMode: "sepia" } }))).toThrow(/Color mode/);
     expect(() => validateTheme(themeWith({ preview: { ...validTheme.preview, accent: "lime" } }))).toThrow(/Preview colors/);
   });
 
@@ -46,12 +46,12 @@ describe("validateTheme", () => {
     expect(() => validateTheme(themeWith({ tokens: { "--nx-accent": "javascript:alert(1)" } }))).toThrow(/unsafe/);
     expect(() => validateTheme(themeWith({ tokens: { "--nx-accent": "</style><script>" } }))).toThrow(/unsafe/);
     expect(() => validateTheme(themeWith({ tokens: { "--other-token": "#fff" } }))).toThrow(/not allowed/);
-    expect(() => validateTheme(themeWith({ tokens: {} }))).toThrow(/1–80 tokens/);
+    expect(() => validateTheme(themeWith({ tokens: {} }))).toThrow(/1–80 style settings/);
   });
 
   it("caps the number and length of tokens", () => {
     const many = Object.fromEntries(Array.from({ length: 81 }, (_, index) => [`--nx-token-${index}`, "#fff"]));
-    expect(() => validateTheme(themeWith({ tokens: many }))).toThrow(/1–80 tokens/);
+    expect(() => validateTheme(themeWith({ tokens: many }))).toThrow(/1–80 style settings/);
     expect(() => validateTheme(themeWith({ tokens: { "--nx-accent": "#" + "a".repeat(220) } }))).toThrow(/invalid value/);
   });
 });
@@ -59,11 +59,11 @@ describe("validateTheme", () => {
 describe("parseThemeJson", () => {
   it("parses valid JSON and reports invalid JSON", () => {
     expect(parseThemeJson(JSON.stringify(validTheme)).name).toBe("Moss");
-    expect(() => parseThemeJson("{ nope")).toThrow(/not valid JSON/);
+    expect(() => parseThemeJson("{ nope")).toThrow(/could not be read/);
   });
 
-  it("rejects manifests larger than 32 KiB", () => {
-    expect(() => parseThemeJson(" ".repeat(32 * 1024 + 1))).toThrow(/32 KiB/);
+  it("rejects theme files larger than 32 KB", () => {
+    expect(() => parseThemeJson(" ".repeat(32 * 1024 + 1))).toThrow(/32 KB/);
   });
 });
 

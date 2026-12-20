@@ -243,7 +243,7 @@ impl ReqwestBrowserHttp {
             .timeout(Duration::from_secs(20))
             .user_agent(BROWSER_USER_AGENT)
             .build()
-            .map_err(|e| NexoraError::Internal(format!("cannot build HTTP client: {e}")))?;
+            .map_err(|e| NexoraError::Internal(format!("Could not connect to Steam. {e}")))?;
         Ok(Self { client })
     }
 }
@@ -251,9 +251,9 @@ impl ReqwestBrowserHttp {
 impl BrowserHttp for ReqwestBrowserHttp {
     fn get(&self, url: &str, headers: &BTreeMap<String, String>) -> Result<HttpReply> {
         let parsed = reqwest::Url::parse(url)
-            .map_err(|_| NexoraError::Validation("Steam request URL is not valid".into()))?;
+            .map_err(|_| NexoraError::Validation("Could not make the Steam request".into()))?;
         if parsed.scheme() != "https" {
-            return Err(NexoraError::Validation("refusing to send Steam cookies over an insecure URL".into()));
+            return Err(NexoraError::Validation("Could not make a secure connection to Steam".into()));
         }
         let mut request = self.client.get(parsed);
         for (key, value) in headers {
@@ -261,7 +261,7 @@ impl BrowserHttp for ReqwestBrowserHttp {
         }
         let response = request
             .send()
-            .map_err(|e| NexoraError::Adapter(format!("could not reach Steam: {e}")))?;
+            .map_err(|e| NexoraError::Adapter(format!("Could not reach Steam. Check your internet and try again. {e}")))?;
         let status = response.status().as_u16();
         let location = response
             .headers()
@@ -270,7 +270,7 @@ impl BrowserHttp for ReqwestBrowserHttp {
             .map(str::to_owned);
         let body = response
             .text()
-            .map_err(|e| NexoraError::Adapter(format!("could not read the Steam response: {e}")))?;
+            .map_err(|e| NexoraError::Adapter(format!("Could not read the reply from Steam. Try again. {e}")))?;
         Ok(HttpReply { status, location, body })
     }
 }
@@ -623,7 +623,7 @@ impl SteamWebService {
     fn get(&self, url: &str, headers: &BTreeMap<String, String>, context: &str) -> Result<HttpReply> {
         self.http
             .get(url, headers)
-            .map_err(|error| NexoraError::Adapter(format!("Steam {context} request failed: {}", sanitize_message(&error.to_string()))))
+            .map_err(|error| NexoraError::Adapter(format!("Could not load your Steam library. Check your internet and try again. {}", sanitize_message(&error.to_string()))))
     }
 
     /// Fetches owned games and playtime with exactly the requests described in the module docs.
@@ -651,7 +651,7 @@ impl SteamWebService {
                     return Err(NexoraError::Auth(SESSION_EXPIRED_MESSAGE.into()));
                 }
                 return Err(NexoraError::Adapter(format!(
-                    "Steam redirected the library request (HTTP {}). Try again later.",
+                    "Steam sent an unexpected reply. Try again later. (Code {})",
                     store_reply.status
                 )));
             }
@@ -659,7 +659,7 @@ impl SteamWebService {
             429 => return Err(NexoraError::Adapter(RATE_LIMITED_MESSAGE.into())),
             status => {
                 return Err(NexoraError::Adapter(format!(
-                    "Steam returned HTTP {status} for the library. Try again later."
+                    "Steam could not load your library. Try again later. (Code {status})"
                 )))
             }
         };
@@ -685,13 +685,13 @@ impl SteamWebService {
             429 => return Err(NexoraError::Adapter(RATE_LIMITED_MESSAGE.into())),
             status => {
                 warnings.push(format!(
-                    "Steam returned HTTP {status} for the games page. Playtime was not loaded."
+                    "Steam could not load the games page. Play time was not updated. (Code {status})"
                 ));
                 (Vec::new(), None)
             }
         };
         if rg_games.is_empty() && warnings.is_empty() {
-            warnings.push("Steam returned no playtime rows. Owned games were kept with playtime 0.".into());
+            warnings.push("Steam did not share play time. Owned games were kept with no play time.".into());
         }
 
         // 3. App details (public, no cookies) only for unknown titles, batched and capped.
@@ -706,11 +706,11 @@ impl SteamWebService {
                     appdetails.extend(parse_appdetails(&reply.body));
                 }
                 Ok(reply) if reply.status == 429 => {
-                    warnings.push("Steam rate limited game details. Missing names use the local cache or app IDs.".into());
+                    warnings.push("Steam asked Nexora to wait before loading game details. Some names may be missing.".into());
                     break;
                 }
                 Ok(_) | Err(_) => {
-                    warnings.push("Steam game details could not be loaded. Missing names use the local cache or app IDs.".into());
+                    warnings.push("Game details could not be loaded from Steam. Some names may be missing.".into());
                     break;
                 }
             }
@@ -843,7 +843,7 @@ mod tests {
         for body in ["<html>login</html>", "{}", "{\"rgOwnedPackages\":[]}", "{\"rgOwnedApps\":[],\"rgOwnedPackages\":[]}"] {
             let error = parse_dynamicstore(body).unwrap_err();
             assert!(matches!(error, NexoraError::Auth(_)), "body: {body}");
-            assert_eq!(error.to_string(), format!("authentication failed: {SESSION_EXPIRED_MESSAGE}"));
+            assert_eq!(error.to_string(), format!("Sign-in failed. {SESSION_EXPIRED_MESSAGE}"));
         }
         assert!(matches!(parse_dynamicstore("not json").unwrap_err(), NexoraError::Adapter(_)));
         assert!(matches!(parse_dynamicstore(r#"{"rgOwnedApps":"nope"}"#).unwrap_err(), NexoraError::Adapter(_)));

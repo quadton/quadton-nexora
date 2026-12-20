@@ -63,7 +63,7 @@ impl AppState {
             NexoraError::Auth(
                 self.cloud_error
                     .clone()
-                    .unwrap_or_else(|| "Cloud features are not configured.".into()),
+                    .unwrap_or_else(|| "Syncing is not set up.".into()),
             )
         })
     }
@@ -360,18 +360,18 @@ fn connect_steam_ownership(
     let steam_id = steam_id.trim().to_string();
     if steam_id.is_empty() {
         return Err(NexoraError::Validation(
-            "Enter your SteamID64. It is the long number in your Steam profile link.".into(),
+                            "Enter your Steam ID. It is the long number in your Steam profile link.".into(),
         ));
     }
     let credentials = if api_key.trim().is_empty() {
         let stored = state.steam_vault.load()?.ok_or_else(|| {
             NexoraError::Validation(
-                "Enter your Steam Web API key to connect owned games. Installed games work without a key.".into(),
+                "Enter your Steam key to connect owned games. Installed games work without a key.".into(),
             )
         })?;
         if stored.steam_id != steam_id {
             return Err(NexoraError::Validation(
-                "This SteamID64 does not match the saved Steam credentials. Enter the Web API key again to verify this account.".into(),
+                "This Steam ID does not match the saved Steam details. Enter the Steam key again to verify this account.".into(),
             ));
         }
         stored
@@ -429,14 +429,14 @@ fn open_steam_signin_window(app: &tauri::AppHandle) -> CoreResult<tauri::Webview
     }
     let url: tauri::Url = STEAM_LOGIN_URL
         .parse()
-        .map_err(|_| NexoraError::Auth("Steam sign-in URL is not valid.".into()))?;
+        .map_err(|_| NexoraError::Auth("Could not open the Steam sign-in page.".into()))?;
     tauri::webview::WebviewWindowBuilder::new(app, STEAM_SIGNIN_LABEL, tauri::WebviewUrl::External(url))
         .title("Sign in to Steam · Quadton Nexora")
         .inner_size(540.0, 780.0)
         .min_inner_size(420.0, 620.0)
         .center()
         .build()
-        .map_err(|error| NexoraError::Auth(format!("Could not open the Steam sign-in window: {error}")))
+        .map_err(|error| NexoraError::Auth(format!("Could not open the Steam sign-in window. {error}")))
 }
 
 /// Waits on a dedicated thread until Steam login cookies appear, the user closes the window, or
@@ -473,7 +473,7 @@ fn connect_steam_web(app: tauri::AppHandle, state: State<'_, AppState>) -> CoreR
         .spawn(move || {
             let _ = tx.send(wait_for_steam_login(app_for_wait, window_for_wait));
         })
-        .map_err(|error| NexoraError::Internal(format!("cannot start Steam sign-in waiter: {error}")))?;
+        .map_err(|error| NexoraError::Internal(format!("Could not start Steam sign-in. {error}")))?;
     let session = rx
         .recv_timeout(STEAM_SIGNIN_TIMEOUT + Duration::from_secs(15))
         .map_err(|_| NexoraError::Auth("Steam sign-in timed out. Try again.".into()))?;
@@ -675,18 +675,18 @@ fn remove_wishlist(state: State<'_, AppState>, game_id: String) -> CoreResult<()
 fn sync_now(state: State<'_, AppState>) -> CoreResult<Value> {
     let cloud = state.cloud()?;
     if state.core.db.get_account_cache()?.is_none() {
-        return Err(NexoraError::Auth("Sign in to sync with the cloud.".into()));
+        return Err(NexoraError::Auth("Sign in to sync your library.".into()));
     }
     let engine = state
         .sync
         .as_ref()
-        .ok_or_else(|| NexoraError::Sync("Sync is not configured.".into()))?;
+        .ok_or_else(|| NexoraError::Sync("Syncing is not set up.".into()))?;
     refresh_catalog_with(cloud, &state.core.preferences);
     let push = engine.push(Utc::now())?;
     let pull = engine.pull(Utc::now())?;
     let rejected = if push.rejected > 0 {
         vec![format!(
-            "{} record(s) rejected by the server; see sync status",
+            "{} change(s) could not be saved",
             push.rejected
         )]
     } else {

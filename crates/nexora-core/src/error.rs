@@ -3,37 +3,37 @@ use serde::Serialize;
 /// One error type crosses every core seam. Tauri maps it to a serializable `{ code, message }`.
 #[derive(Debug, thiserror::Error)]
 pub enum NexoraError {
-    #[error("database error: {0}")]
+    #[error("Could not save your data. {0}")]
     Database(#[from] rusqlite::Error),
-    #[error("database migration failed: {0}")]
+    #[error("Could not update your saved data. {0}")]
     Migration(String),
-    #[error("file system error: {0}")]
+    #[error("Could not open a file. {0}")]
     Io(#[from] std::io::Error),
-    #[error("serialization error: {0}")]
+    #[error("Could not read the data. {0}")]
     Serialization(#[from] serde_json::Error),
-    #[error("validation failed: {0}")]
+    #[error("Check this input: {0}")]
     Validation(String),
-    #[error("not found: {0}")]
+    #[error("Not found: {0}")]
     NotFound(String),
-    #[error("conflict: {0}")]
+    #[error("Conflict: {0}")]
     Conflict(String),
-    #[error("permission denied: {0}")]
+    #[error("Permission denied: {0}")]
     PermissionDenied(String),
-    #[error("platform adapter error: {0}")]
+    #[error("Platform error: {0}")]
     Adapter(String),
-    #[error("game launch failed: {0}")]
+    #[error("Could not start the game. {0}")]
     Launch(String),
-    #[error("process detection failed: {0}")]
+    #[error("Could not check the game. {0}")]
     Process(String),
-    #[error("cloud sync failed: {0}")]
+    #[error("Could not sync. {0}")]
     Sync(String),
-    #[error("authentication failed: {0}")]
+    #[error("Sign-in failed. {0}")]
     Auth(String),
-    #[error("extension error: {0}")]
+    #[error("Extension error: {0}")]
     Extension(String),
-    #[error("not supported: {0}")]
+    #[error("Not supported: {0}")]
     Unsupported(String),
-    #[error("internal error: {0}")]
+    #[error("Something went wrong. {0}")]
     Internal(String),
 }
 

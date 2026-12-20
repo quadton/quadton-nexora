@@ -319,7 +319,7 @@ export function useApp(): AppContextValue {
 /** Convenience selector hook for pages that only mount with a loaded snapshot. */
 export function useSnapshot(): AppSnapshot {
   const { snapshot } = useApp();
-  if (!snapshot) throw new Error("Snapshot is not loaded yet.");
+  if (!snapshot) throw new Error("Your data is not loaded yet.");
   return snapshot;
 }
 

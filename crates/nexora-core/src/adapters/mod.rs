@@ -101,7 +101,7 @@ pub trait PlatformAdapter: Send + Sync {
     fn scan_local(&self, ctx: &DiscoveryContext) -> Result<Vec<DiscoveredGame>>;
     fn fetch_owned(&self, _credentials: &OwnershipCredentials) -> Result<Vec<OwnedGame>> {
         Err(NexoraError::Unsupported(format!(
-            "{} does not expose a supported ownership API",
+            "{} does not offer a public way to check owned games",
             self.descriptor().display_name
         )))
     }

@@ -26,7 +26,7 @@ describe("first launch without an account or Steam key", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Library" })).toBeInTheDocument();
-    expect(screen.getByText("Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime.")).toBeInTheDocument();
+    expect(screen.getByText("Games installed on this PC show up here. Connect Steam only if you want owned games and Steam play time.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Welcome back" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     // The desktop launch scans local Steam, Epic Games, and GOG once on its own.

@@ -24,7 +24,7 @@ export function ActiveSessionBanner() {
   const endPreview = async () => {
     if (ending) return;
     setEnding(true);
-    await run(() => bridge.stopPreviewSession(), { success: "Preview session ended and saved to your timeline." });
+    await run(() => bridge.stopPreviewSession(), { success: "Preview session ended and saved to your activity." });
     setEnding(false);
   };
 
@@ -34,7 +34,7 @@ export function ActiveSessionBanner() {
       <span className="session-banner-title">{active.source === "preview" ? "Preview session" : "Detected playtime"}</span>
       <span className="session-banner-game">{game?.title ?? "Game"}</span>
       <span className="session-banner-time mono">{formatElapsed(active.startedAt, nowMs)}</span>
-      <span className="session-banner-note">{active.source === "preview" ? "Simulated locally; nothing is launched." : "Tracking stops automatically when the game exits."}</span>
+      <span className="session-banner-note">{active.source === "preview" ? "Simulated on this PC. Nothing is launched." : "Tracking stops automatically when the game closes."}</span>
       {active.source === "preview" ? (
         <button type="button" className="btn btn-secondary btn-sm" onClick={endPreview} disabled={ending}>
           <Square size={12} aria-hidden="true" />

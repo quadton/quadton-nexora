@@ -24,7 +24,7 @@ describe("SteamKeyCard", () => {
 
     expect(await screen.findByRole("heading", { name: "Connect Steam for owned games (optional)" })).toBeInTheDocument();
     expect(screen.getByText(/Installed games already show in your Library\./)).toBeInTheDocument();
-    expect(screen.getByText(/without a Web API key or a public profile/)).toBeInTheDocument();
+    expect(screen.getByText(/You do not need a key or a public profile/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Dismiss Steam card" }));

@@ -37,7 +37,7 @@ pub fn resolve_cloud_url(
     if let Some(value) = build_time_default.map(str::trim).filter(|value| !value.is_empty()) {
         if !debug_build && !value.starts_with("https://") {
             return Err(NexoraError::Validation(
-                "release builds require NEXORA_CLOUD_URL to be an https:// URL supplied at build time".into(),
+                "This build needs a secure NEXORA_CLOUD_URL address set at build time".into(),
             ));
         }
         return Ok(value.to_string());
@@ -46,7 +46,7 @@ pub fn resolve_cloud_url(
         return Ok(DEFAULT_LOCAL_CLOUD_URL.to_string());
     }
     Err(NexoraError::Validation(
-        "cloud URL is not configured. Build with NEXORA_CLOUD_URL set to your https:// API URL.".into(),
+                    "Syncing is not set up. Build with NEXORA_CLOUD_URL set to your secure server address.".into(),
     ))
 }
 
@@ -90,11 +90,11 @@ pub struct AuthSession {
 impl CloudContext {
     pub fn new(base_url: &str, http: Arc<dyn HttpClient>, tokens: Arc<dyn TokenStore>) -> Result<Self> {
         let base_url = base_url.trim().trim_end_matches('/').to_string();
-        let parsed = Url::parse(&base_url).map_err(|_| NexoraError::Validation("cloud URL is not valid".into()))?;
+        let parsed = Url::parse(&base_url).map_err(|_| NexoraError::Validation("The sync address is not valid".into()))?;
         let local_dev = is_loopback_host(parsed.host_str());
         if parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_dev) {
             return Err(NexoraError::Validation(
-                "cloud URL must use HTTPS (HTTP is allowed only for loopback development)".into(),
+                "The sync address must use a secure connection (plain connections are allowed only for local testing)".into(),
             ));
         }
         Ok(Self { base_url, http, tokens })
@@ -139,7 +139,7 @@ impl CloudContext {
             device_id: device.id.clone(),
         };
         if tokens.access_token.is_empty() || tokens.refresh_token.is_empty() {
-            return Err(NexoraError::Auth("server returned an incomplete token pair".into()));
+            return Err(NexoraError::Auth("Could not finish sign-in. Try again.".into()));
         }
         self.tokens.save(&tokens)?;
         Ok(AuthSession { user, device, tokens: Some(tokens) })
@@ -155,7 +155,7 @@ impl CloudContext {
     ) -> Result<AuthSession> {
         validate_email(email)?;
         if password.chars().count() < 10 {
-            return Err(NexoraError::Validation("password must contain at least 10 characters".into()));
+            return Err(NexoraError::Validation("Use at least 10 characters for your password".into()));
         }
         let response = self.http.post_json(
             &self.url("/api/v1/auth/register"),
@@ -187,7 +187,7 @@ impl CloudContext {
     }
 
     pub fn refresh(&self) -> Result<AuthSession> {
-        let stored = self.tokens.load()?.ok_or_else(|| NexoraError::Auth("not signed in".into()))?;
+        let stored = self.tokens.load()?.ok_or_else(|| NexoraError::Auth("Sign in to continue".into()))?;
         let response = self.http.post_json(
             &self.url("/api/v1/auth/refresh"),
             &bearer_headers(None),
@@ -199,7 +199,7 @@ impl CloudContext {
     /// Returns a valid access token, refreshing it shortly before expiry. A failed refresh clears
     /// local credentials, but cached account data and the local library remain readable offline.
     pub fn valid_access_token(&self) -> Result<String> {
-        let stored = self.tokens.load()?.ok_or_else(|| NexoraError::Auth("not signed in".into()))?;
+        let stored = self.tokens.load()?.ok_or_else(|| NexoraError::Auth("Sign in to continue".into()))?;
         if stored.expires_at > now_epoch() + 30 {
             return Ok(stored.access_token);
         }
@@ -242,7 +242,7 @@ impl CloudContext {
             .get_json(&self.url("/api/v1/discovery/games?section=all&limit=100"), &bearer_headers(None))?;
         let items = response
             .as_array()
-            .ok_or_else(|| NexoraError::Sync("unexpected discovery catalog response".into()))?;
+            .ok_or_else(|| NexoraError::Sync("Could not load the game catalog".into()))?;
         Ok(items.iter().filter_map(CatalogGame::from_cloud).collect())
     }
 
@@ -259,7 +259,7 @@ impl CloudContext {
 fn validate_email(email: &str) -> Result<()> {
     let email = email.trim();
     if email.len() > 254 || !email.contains('@') || email.starts_with('@') || email.ends_with('@') || email.contains(char::is_whitespace) {
-        return Err(NexoraError::Validation("enter a valid email address".into()));
+        return Err(NexoraError::Validation("Enter a valid email address".into()));
     }
     Ok(())
 }

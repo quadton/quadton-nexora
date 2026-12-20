@@ -118,7 +118,7 @@ describe("DemoBridge launching and detection", () => {
     const report = await bridge.scanPlatform("steam");
     expect(report.platform).toBe("steam");
     expect(report.installations).toBeGreaterThan(0);
-    expect(report.warnings[0]).toMatch(/fixture/i);
+    expect(report.warnings[0]).toMatch(/sample/i);
     await expect(bridge.scanPlatform("xbox")).rejects.toThrow();
   });
 
@@ -163,7 +163,7 @@ describe("DemoBridge themes and extensions", () => {
     snapshot = await bridge.bootstrap();
     expect(snapshot.themes.some((theme) => theme.id === "community-moss")).toBe(false);
     await expect(bridge.removeTheme("nexora-obsidian")).rejects.toThrow(/Built-in/);
-    await expect(bridge.installTheme(manifest.replace("community-moss", "nexora-obsidian"))).rejects.toThrow(/reserved/);
+    await expect(bridge.installTheme(manifest.replace("community-moss", "nexora-obsidian"))).rejects.toThrow(/Built-in themes cannot be replaced/);
     await expect(bridge.activateTheme("missing")).rejects.toThrow(/not found/);
   });
 
@@ -174,7 +174,7 @@ describe("DemoBridge themes and extensions", () => {
     expect(first.fuelUsed).toBeLessThanOrEqual(first.fuelLimit);
 
     await bridge.setExtensionPermission("playtime-pulse", "library.read", false);
-    await expect(bridge.runExtension("playtime-pulse")).rejects.toThrow(/Permission denied: library.read/);
+    await expect(bridge.runExtension("playtime-pulse")).rejects.toThrow(/needs permission to read your library/);
     await expect(bridge.setExtensionPermission("playtime-pulse", "network", true)).rejects.toThrow(/does not declare/);
     await bridge.setExtensionPermission("playtime-pulse", "library.read", true);
     await bridge.setExtensionEnabled("playtime-pulse", false);
@@ -191,8 +191,8 @@ describe("DemoBridge profile, wishlist, and auth", () => {
     expect(snapshot.profile.displayName).toBe("Nova Quinn");
     expect(snapshot.profile.visibility).toBe("private");
     expect(snapshot.profile.sharePlaytime).toBe(true);
-    await expect(bridge.updateProfile({ displayName: "   " })).rejects.toThrow(/Display name/);
-    await expect(bridge.updateProfile({ avatarColor: "purple" })).rejects.toThrow(/hex/);
+    await expect(bridge.updateProfile({ displayName: "   " })).rejects.toThrow(/display name/i);
+    await expect(bridge.updateProfile({ avatarColor: "purple" })).rejects.toThrow(/six-digit color code/);
   });
 
   it("stores profile pictures and banners locally and keeps avatarColor as the fallback", async () => {
@@ -221,7 +221,7 @@ describe("DemoBridge profile, wishlist, and auth", () => {
   it("adds and removes wishlist entries", async () => {
     const { bridge } = makeBridge();
     await expect(bridge.addWishlist({ gameId: "tidewright", title: "Tidewright" })).rejects.toThrow(/already on your wishlist/);
-    await expect(bridge.addWishlist({ gameId: "glasswing", title: "Glasswing", storeUrl: "http://example.com" })).rejects.toThrow(/HTTPS/);
+    await expect(bridge.addWishlist({ gameId: "glasswing", title: "Glasswing", storeUrl: "http://example.com" })).rejects.toThrow(/start with https:\/\//);
     await bridge.addWishlist({ gameId: "glasswing", title: "Glasswing", targetPriceCents: 1999, notes: "Wait for a sale" });
     let snapshot = await bridge.bootstrap();
     expect(snapshot.wishlist.some((item) => item.id === "glasswing" && item.targetPriceCents === 1999)).toBe(true);
