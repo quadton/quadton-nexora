@@ -7,9 +7,11 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -49,6 +51,13 @@ class Profile(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     bio: Mapped[str] = mapped_column(Text, nullable=False, default="")
     avatar_color: Mapped[str] = mapped_column(String(9), nullable=False, default="#60466F")
+    # Uploaded profile pictures. avatar_color stays the fallback when no picture is set.
+    avatar_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    avatar_content_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    avatar_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    banner_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    banner_content_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    banner_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     visibility: Mapped[str] = mapped_column(String(16), nullable=False, default="friends")
     share_playtime: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     share_achievements: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -59,6 +68,24 @@ class Profile(Base):
     __table_args__ = (
         CheckConstraint("visibility IN ('private', 'friends', 'public')", name="ck_profiles_visibility"),
     )
+
+
+class RateLimitBucket(Base):
+    """One row per rate limit key. Locked during a check so multiple API processes count serially."""
+
+    __tablename__ = "rate_limit_buckets"
+
+    bucket: Mapped[str] = mapped_column(String(160), primary_key=True)
+
+
+class RateLimitHit(Base):
+    """Sliding-window log of recent requests per rate limit key."""
+
+    __tablename__ = "rate_limit_hits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    bucket: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    created_at: Mapped[float] = mapped_column(Float, nullable=False, index=True)
 
 
 class Device(Base):

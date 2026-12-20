@@ -65,6 +65,20 @@ describe("TauriBridge IPC seam", () => {
     });
   });
 
+  it("sends profile picture and banner data URLs through allow-listed commands", async () => {
+    const bridge = new TauriBridge();
+    const dataUrl = "data:image/webp;base64,UklGRgAAAABXRUJQ";
+
+    await bridge.setProfileImage("avatar", dataUrl);
+    expect(invokeMock).toHaveBeenLastCalledWith("set_profile_image", { kind: "avatar", dataUrl });
+
+    await bridge.setProfileImage("banner", dataUrl);
+    expect(invokeMock).toHaveBeenLastCalledWith("set_profile_image", { kind: "banner", dataUrl });
+
+    await bridge.removeProfileImage("avatar");
+    expect(invokeMock).toHaveBeenLastCalledWith("remove_profile_image", { kind: "avatar" });
+  });
+
   it("normalizes serialized core errors and refuses preview-only session stops", async () => {
     const bridge = new TauriBridge();
     invokeMock.mockRejectedValueOnce({ code: "VALIDATION", message: "validation failed: bad color" });

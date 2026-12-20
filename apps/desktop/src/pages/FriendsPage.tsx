@@ -1,5 +1,6 @@
 import { Activity, Eye, EyeOff, Heart, Info, Layers, LockKeyhole, ShieldCheck, Trophy, Users } from "lucide-react";
-import { formatPlaytime, formatRelative, initials } from "../lib/format";
+import { Avatar } from "../components/Avatar";
+import { formatPlaytime, formatRelative } from "../lib/format";
 import type { ProfileSettings, Visibility } from "../types";
 import { useApp, useSnapshot } from "../state/AppContext";
 
@@ -112,8 +113,13 @@ export function FriendsPage() {
               </div>
             </div>
             <div className="profile-preview">
+              {profile.bannerDataUrl ? (
+                <div className="profile-banner">
+                  <img src={profile.bannerDataUrl} alt="Profile banner" />
+                </div>
+              ) : null}
               <div className="profile-preview-head">
-                <span className="avatar avatar-lg" style={{ background: profile.avatarColor }} aria-hidden="true">{initials(profile.displayName)}</span>
+                <Avatar name={profile.displayName} color={profile.avatarColor} image={profile.avatarDataUrl} size="lg" />
                 <div>
                   <strong>{profile.displayName}</strong>
                   <span>{profile.bio || "No bio yet."}</span>
@@ -163,7 +169,7 @@ export function FriendsPage() {
               <ul className="friends-list">
                 {snapshot.friends.map((friend) => (
                   <li key={friend.id} className="friend-row">
-                    <span className="avatar" style={{ background: friend.avatarColor }} aria-hidden="true">{initials(friend.name)}</span>
+                    <Avatar name={friend.name} color={friend.avatarColor} image={friend.avatarDataUrl} />
                     <div className="friend-copy">
                       <strong>{friend.name} <span className="faint friend-handle">{friend.handle}</span></strong>
                       <span>{friend.favoriteGenre} fan · {formatPlaytime(friend.weekSeconds)} detected this week</span>
@@ -199,7 +205,7 @@ export function FriendsPage() {
               <ol className="activity-list">
                 {snapshot.activityFeed.map((entry) => (
                   <li key={entry.id} className="activity-item">
-                    <span className="avatar avatar-sm" style={{ background: entry.avatarColor }} aria-hidden="true">{initials(entry.actorName)}</span>
+                    <Avatar name={entry.actorName} color={entry.avatarColor} image={entry.avatarDataUrl} size="sm" />
                     <div className="activity-copy">
                       <p><strong>{entry.actorName}</strong> {entry.summary}</p>
                       <span>{entry.detail} · {formatRelative(entry.at)}</span>

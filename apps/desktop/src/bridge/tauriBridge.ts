@@ -10,6 +10,7 @@ import type {
   GameDetail,
   ManualGameInput,
   OwnershipReport,
+  ProfileImageKind,
   ProfileSettings,
   SaveLaunchProfileInput,
   ScanReport,
@@ -120,6 +121,14 @@ export class TauriBridge {
 
   async updateProfile(patch: Partial<Pick<ProfileSettings, "displayName" | "bio" | "avatarColor" | "visibility" | "sharePlaytime" | "shareAchievements" | "shareActivity" | "shareCollections">>): Promise<void> {
     await this.call("update_profile", { patch });
+  }
+
+  async setProfileImage(kind: ProfileImageKind, dataUrl: string): Promise<void> {
+    await this.call("set_profile_image", { kind, dataUrl });
+  }
+
+  async removeProfileImage(kind: ProfileImageKind): Promise<void> {
+    await this.call("remove_profile_image", { kind });
   }
 
   async setDashboard(layout: DashboardWidget[]): Promise<void> {

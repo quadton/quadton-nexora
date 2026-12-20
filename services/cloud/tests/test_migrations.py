@@ -17,6 +17,8 @@ EXPECTED_TABLES = {
     "catalog_games",
     "community_packages",
     "package_reviews",
+    "rate_limit_buckets",
+    "rate_limit_hits",
 }
 
 
@@ -44,6 +46,9 @@ def test_upgrade_downgrade_and_reupgrade_are_clean(tmp_path, monkeypatch):
     assert "ix_sync_records_user_seq" in sync_indexes
     fks = inspector.get_foreign_keys("devices")
     assert fks and fks[0]["referred_table"] == "users"
+    profile_columns = {c["name"] for c in inspector.get_columns("profiles")}
+    assert {"avatar_data", "avatar_content_type", "avatar_updated_at", "banner_data", "banner_content_type", "banner_updated_at"} <= profile_columns
+    assert {"avatar_color", "bio"} <= profile_columns
     engine.dispose()
 
     command.downgrade(cfg, "base")

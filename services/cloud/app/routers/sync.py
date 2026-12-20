@@ -5,8 +5,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..deps import AuthContext, get_auth, get_db
+from ..config import Settings
+from ..deps import AuthContext, get_db, get_settings
 from ..models import ActivityEvent, Profile, SyncCounter, SyncRecord, utcnow
+from ..profile_images import ProfileImageError, decode_data_url
+from ..ratelimit import user_rate_limit
 from ..schemas import (
     SyncItem,
     SyncPullResponse,
@@ -19,6 +22,7 @@ from ..schemas import (
 from ..sync_payloads import validate_sync_payload
 
 router = APIRouter(prefix="/sync", tags=["synchronization"])
+require_api_limit = user_rate_limit("api")
 
 
 def _conflict(record: SyncRecord, item: SyncItem) -> SyncResult:
@@ -51,11 +55,13 @@ def _maybe_activity(db: Session, user_id: str, item: SyncItem, payload: dict[str
 @router.post("/push", response_model=SyncPushResponse)
 def push(
     batch: SyncPushRequest,
-    auth: AuthContext = Depends(get_auth),
+    auth: AuthContext = Depends(require_api_limit),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> SyncPushResponse:
     if len({(item.entity_type, item.entity_id) for item in batch.items}) != len(batch.items):
         raise HTTPException(status_code=422, detail="Duplicate entity in one sync batch")
+    image_limits = {"avatar": settings.max_avatar_bytes, "banner": settings.max_banner_bytes}
 
     # Allocate pull cursors from a per-user counter. The row lock makes concurrent batches
     # serialize on PostgreSQL; SQLite serializes writers at the database level.
@@ -71,9 +77,10 @@ def push(
         return value
 
     results: list[SyncResult] = []
+    profile_payload: dict[str, Any] | None = None
     for item in batch.items:
         try:
-            payload = validate_sync_payload(item.entity_type, item.entity_id, item.payload)
+            payload = validate_sync_payload(item.entity_type, item.entity_id, item.payload, image_limits)
         except (ValidationError, ValueError) as exc:
             message = "payload violates the sync contract"
             if isinstance(exc, ValidationError):
@@ -122,6 +129,8 @@ def push(
             db.add(record)
             db.flush()
             _maybe_activity(db, auth.user.id, item, payload)
+            if item.entity_type == "profile_settings":
+                profile_payload = payload
             results.append(SyncResult(entity_type=item.entity_type, entity_id=item.entity_id, status="applied", version=1))
             continue
 
@@ -136,17 +145,57 @@ def push(
         record.updated_at = utcnow()
         db.flush()
         _maybe_activity(db, auth.user.id, item, payload)
+        if item.entity_type == "profile_settings":
+            profile_payload = payload
         results.append(SyncResult(entity_type=item.entity_type, entity_id=item.entity_id, status="applied", version=record.version))
 
+    if profile_payload is not None:
+        _apply_profile_images(db, auth.user.id, profile_payload, settings)
     db.commit()
     return SyncPushResponse(results=results)
+
+
+def _apply_profile_images(db: Session, user_id: str, payload: dict[str, Any], settings: Settings) -> None:
+    """Mirrors profile pictures from an applied profile_settings record onto the profile row."""
+    profile = db.get(Profile, user_id)
+    if profile is None:
+        profile = Profile(user_id=user_id)
+        db.add(profile)
+    changed = False
+    for kind, field, max_bytes in (
+        ("avatar", "avatarImage", settings.max_avatar_bytes),
+        ("banner", "bannerImage", settings.max_banner_bytes),
+    ):
+        if field not in payload:
+            continue
+        value = payload.get(field)
+        if value is None:
+            data, mime = None, None
+        elif isinstance(value, str):
+            try:
+                data, mime = decode_data_url(value, kind=kind, max_bytes=max_bytes)
+            except ProfileImageError:
+                continue
+        else:
+            continue
+        if kind == "avatar":
+            profile.avatar_data = data
+            profile.avatar_content_type = mime
+            profile.avatar_updated_at = utcnow() if data is not None else None
+        else:
+            profile.banner_data = data
+            profile.banner_content_type = mime
+            profile.banner_updated_at = utcnow() if data is not None else None
+        changed = True
+    if changed:
+        profile.updated_at = utcnow()
 
 
 @router.get("/pull", response_model=SyncPullResponse)
 def pull(
     after: int = Query(default=0, ge=0),
     limit: int = Query(default=200, ge=1, le=500),
-    auth: AuthContext = Depends(get_auth),
+    auth: AuthContext = Depends(require_api_limit),
     db: Session = Depends(get_db),
 ) -> SyncPullResponse:
     rows = db.scalars(

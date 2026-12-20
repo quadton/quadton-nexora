@@ -65,7 +65,7 @@ export function Topbar() {
           </button>
         ) : null}
         <button type="button" className="avatar avatar-sm" style={{ background: snapshot.profile.avatarColor, border: 0, padding: 0 }} onClick={() => navigate("settings")} aria-label="Open profile settings" title="Profile settings">
-          {initials(snapshot.profile.displayName)}
+          {snapshot.profile.avatarDataUrl ? <img src={snapshot.profile.avatarDataUrl} alt="" /> : initials(snapshot.profile.displayName)}
         </button>
       </div>
     </header>

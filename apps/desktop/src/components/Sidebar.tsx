@@ -1,6 +1,6 @@
 import { LogOut, Moon, Sun } from "lucide-react";
 import { useState } from "react";
-import { initials } from "../lib/format";
+import { Avatar } from "./Avatar";
 import { PAGE_GROUPS, PAGE_LABELS, type PageId } from "../nav";
 import { NAV_ICONS } from "../navIcons";
 import { useApp, useSnapshot } from "../state/AppContext";
@@ -85,9 +85,7 @@ export function Sidebar() {
           </button>
         ) : null}
         <div className="user-card">
-          <span className="avatar avatar-sm" style={{ background: snapshot.profile.avatarColor }} aria-hidden="true">
-            {initials(snapshot.profile.displayName)}
-          </span>
+          <Avatar name={snapshot.profile.displayName} color={snapshot.profile.avatarColor} image={snapshot.profile.avatarDataUrl} size="sm" />
           <div className="user-meta">
             <strong>{snapshot.profile.displayName}</strong>
             <span>{snapshot.account?.email ?? "Local profile"}</span>

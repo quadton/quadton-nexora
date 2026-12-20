@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,94 @@ use crate::models::rfc3339;
 use crate::sync::enqueue_upsert_tx;
 
 const PROFILE_ENTITY_ID: &str = "profile";
+/// Decoded size caps for uploaded profile images. The client resizes before upload:
+/// avatar 256x256, banner 1024x512.
+pub const MAX_AVATAR_BYTES: usize = 512 * 1024;
+pub const MAX_BANNER_BYTES: usize = 1024 * 1024;
+const IMAGE_SIZE_MESSAGE: &str = "the image is too large; the avatar can be up to 512 KB and the banner up to 1 MB";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileImageKind {
+    Avatar,
+    Banner,
+}
+
+impl ProfileImageKind {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value {
+            "avatar" => Ok(Self::Avatar),
+            "banner" => Ok(Self::Banner),
+            other => Err(NexoraError::Validation(format!("unknown profile image kind: {other}"))),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Avatar => "avatar",
+            Self::Banner => "banner",
+        }
+    }
+
+    pub fn max_bytes(self) -> usize {
+        match self {
+            Self::Avatar => MAX_AVATAR_BYTES,
+            Self::Banner => MAX_BANNER_BYTES,
+        }
+    }
+}
+
+fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Builds a `data:<mime>;base64,...` URL from stored image bytes.
+pub fn encode_image_data_url(bytes: &[u8], mime: &str) -> String {
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Decodes and validates a PNG, JPEG, or WebP data URL from the client or from cloud sync.
+pub fn decode_image_data_url(data_url: &str, max_bytes: usize) -> Result<(Vec<u8>, String)> {
+    let rest = data_url
+        .strip_prefix("data:")
+        .ok_or_else(|| NexoraError::Validation("choose a PNG, JPEG, or WebP image".into()))?;
+    let (header, payload) = rest
+        .split_once(";base64,")
+        .ok_or_else(|| NexoraError::Validation("choose a PNG, JPEG, or WebP image".into()))?;
+    let mime = header.trim().to_ascii_lowercase();
+    if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
+        return Err(NexoraError::Validation("use a PNG, JPEG, or WebP image".into()));
+    }
+    if payload.is_empty() {
+        return Err(NexoraError::Validation("choose a PNG, JPEG, or WebP image".into()));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|_| NexoraError::Validation("the image data could not be read; choose another PNG, JPEG, or WebP image".into()))?;
+    if bytes.len() > max_bytes {
+        return Err(NexoraError::Validation(format!("invalid profile image: {IMAGE_SIZE_MESSAGE}")));
+    }
+    let sniffed = sniff_image_type(&bytes)
+        .ok_or_else(|| NexoraError::Validation("this file is not a valid PNG, JPEG, or WebP image".into()))?;
+    if sniffed != mime {
+        return Err(NexoraError::Validation("the image content does not match its file type".into()));
+    }
+    Ok((bytes, mime))
+}
+
+fn stored_image_data_url(bytes: Option<Vec<u8>>, mime: Option<String>) -> Option<String> {
+    match (bytes, mime) {
+        (Some(bytes), Some(mime)) if !bytes.is_empty() => Some(encode_image_data_url(&bytes, &mime)),
+        _ => None,
+    }
+}
 const DASHBOARD_IDS: [&str; 7] = ["hero", "continue", "week", "backlog", "pulse", "recent", "favorites"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,6 +133,10 @@ pub struct ProfileSettings {
     pub display_name: String,
     pub bio: String,
     pub avatar_color: String,
+    /// Data URLs for the uploaded profile picture and banner. `None` means the avatar shows
+    /// initials on `avatar_color`.
+    pub avatar_data_url: Option<String>,
+    pub banner_data_url: Option<String>,
     pub visibility: Visibility,
     pub share_playtime: bool,
     pub share_achievements: bool,
@@ -58,6 +151,8 @@ impl ProfileSettings {
             "displayName": self.display_name,
             "bio": self.bio,
             "avatarColor": self.avatar_color,
+            "avatarImage": self.avatar_data_url,
+            "bannerImage": self.banner_data_url,
             "profileVisibility": self.visibility.as_str(),
             "sharePlaytime": self.share_playtime,
             "shareAchievements": self.share_achievements,
@@ -311,6 +406,61 @@ impl PreferencesService {
         Ok(current)
     }
 
+    /// Stores a validated profile picture or banner and queues the profile for sync.
+    pub fn set_profile_image(&self, kind: ProfileImageKind, data_url: &str, now: DateTime<Utc>) -> Result<ProfileSettings> {
+        let (bytes, mime) = decode_image_data_url(data_url, kind.max_bytes())?;
+        let mut conn = self.db.lock()?;
+        let tx = conn.transaction()?;
+        ensure_profile_row(&tx, now)?;
+        match kind {
+            ProfileImageKind::Avatar => {
+                tx.execute(
+                    "UPDATE profile_settings SET avatar_image = ?1, avatar_mime = ?2, updated_at = ?3 WHERE id = 1",
+                    params![bytes, mime, rfc3339(now)],
+                )?;
+            }
+            ProfileImageKind::Banner => {
+                tx.execute(
+                    "UPDATE profile_settings SET banner_image = ?1, banner_mime = ?2, updated_at = ?3 WHERE id = 1",
+                    params![bytes, mime, rfc3339(now)],
+                )?;
+            }
+        }
+        let mut current = load_profile(&tx)?;
+        current.updated_at = rfc3339(now);
+        let payload = current.sync_payload(now);
+        enqueue_upsert_tx(&tx, "profile_settings", PROFILE_ENTITY_ID, &payload, now)?;
+        tx.commit()?;
+        Ok(current)
+    }
+
+    /// Clears the profile picture or banner so the avatar color fallback applies again.
+    pub fn remove_profile_image(&self, kind: ProfileImageKind, now: DateTime<Utc>) -> Result<ProfileSettings> {
+        let mut conn = self.db.lock()?;
+        let tx = conn.transaction()?;
+        ensure_profile_row(&tx, now)?;
+        match kind {
+            ProfileImageKind::Avatar => {
+                tx.execute(
+                    "UPDATE profile_settings SET avatar_image = NULL, avatar_mime = NULL, updated_at = ?1 WHERE id = 1",
+                    params![rfc3339(now)],
+                )?;
+            }
+            ProfileImageKind::Banner => {
+                tx.execute(
+                    "UPDATE profile_settings SET banner_image = NULL, banner_mime = NULL, updated_at = ?1 WHERE id = 1",
+                    params![rfc3339(now)],
+                )?;
+            }
+        }
+        let mut current = load_profile(&tx)?;
+        current.updated_at = rfc3339(now);
+        let payload = current.sync_payload(now);
+        enqueue_upsert_tx(&tx, "profile_settings", PROFILE_ENTITY_ID, &payload, now)?;
+        tx.commit()?;
+        Ok(current)
+    }
+
     pub fn dashboard(&self) -> Result<Vec<DashboardWidget>> {
         let conn = self.db.lock()?;
         let raw: Option<String> = conn
@@ -530,7 +680,7 @@ fn ensure_profile_row(conn: &Connection, now: DateTime<Utc>) -> Result<()> {
 fn load_profile(conn: &Connection) -> Result<ProfileSettings> {
     let row = conn.query_row(
         "SELECT display_name, bio, avatar_color, profile_visibility, share_playtime, share_achievements,
-                share_activity, share_collections, updated_at
+                share_activity, share_collections, updated_at, avatar_image, avatar_mime, banner_image, banner_mime
          FROM profile_settings WHERE id = 1",
         [],
         |row| {
@@ -544,6 +694,10 @@ fn load_profile(conn: &Connection) -> Result<ProfileSettings> {
                 row.get::<_, i64>(6)? != 0,
                 row.get::<_, i64>(7)? != 0,
                 row.get::<_, String>(8)?,
+                row.get::<_, Option<Vec<u8>>>(9)?,
+                row.get::<_, Option<String>>(10)?,
+                row.get::<_, Option<Vec<u8>>>(11)?,
+                row.get::<_, Option<String>>(12)?,
             ))
         },
     )?;
@@ -552,6 +706,8 @@ fn load_profile(conn: &Connection) -> Result<ProfileSettings> {
         display_name: row.0,
         bio: row.1,
         avatar_color: row.2,
+        avatar_data_url: stored_image_data_url(row.9, row.10),
+        banner_data_url: stored_image_data_url(row.11, row.12),
         visibility,
         share_playtime: row.4,
         share_achievements: row.5,
@@ -580,6 +736,8 @@ mod tests {
         assert!(!initial.share_playtime);
         assert_eq!(initial.avatar_color, "#60466F");
 
+        assert!(initial.avatar_data_url.is_none());
+
         let updated = prefs
             .update_profile(&json!({"bio": "Backlog archaeologist", "avatarColor": "#C5F36A", "visibility": "public", "sharePlaytime": true}), t)
             .unwrap();
@@ -597,6 +755,77 @@ mod tests {
         assert_eq!(payload["profileVisibility"], "public");
         assert_eq!(payload["displayName"], "Pilot");
         assert_eq!(payload["updatedAt"], "2026-04-01T10:00:00.000Z");
+    }
+
+    fn png_bytes() -> Vec<u8> {
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.extend_from_slice(&[0u8; 40]);
+        bytes
+    }
+
+    fn webp_bytes() -> Vec<u8> {
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend_from_slice(&[0, 0, 0, 0]);
+        bytes.extend_from_slice(b"WEBP");
+        bytes.extend_from_slice(b"VP8 ");
+        bytes.extend_from_slice(&[0u8; 8]);
+        bytes
+    }
+
+    #[test]
+    fn profile_images_are_validated_stored_and_synced() {
+        let (db, prefs, t) = service();
+        let initial = prefs.ensure_profile("Pilot", t).unwrap();
+        assert!(initial.avatar_data_url.is_none() && initial.banner_data_url.is_none());
+
+        let avatar = encode_image_data_url(&png_bytes(), "image/png");
+        let updated = prefs.set_profile_image(ProfileImageKind::Avatar, &avatar, t).unwrap();
+        assert_eq!(updated.avatar_data_url.as_deref(), Some(avatar.as_str()));
+        assert!(updated.banner_data_url.is_none());
+        assert_eq!(updated.avatar_color, "#60466F", "avatar color stays the fallback");
+
+        // The profile reloads the image from SQLite as a data URL, so it works offline.
+        assert_eq!(prefs.profile().unwrap().avatar_data_url.as_deref(), Some(avatar.as_str()));
+        {
+            let conn = db.lock().unwrap();
+            let payload: String = conn
+                .query_row("SELECT payload FROM sync_queue WHERE entity_type = 'profile_settings'", [], |row| row.get(0))
+                .unwrap();
+            let payload: Value = serde_json::from_str(&payload).unwrap();
+            assert_eq!(payload["avatarImage"], avatar);
+            assert!(payload["bannerImage"].is_null());
+        }
+
+        let banner = encode_image_data_url(&webp_bytes(), "image/webp");
+        let updated = prefs.set_profile_image(ProfileImageKind::Banner, &banner, t).unwrap();
+        assert_eq!(updated.banner_data_url.as_deref(), Some(banner.as_str()));
+        assert_eq!(updated.avatar_data_url.as_deref(), Some(avatar.as_str()));
+
+        let cleared = prefs.remove_profile_image(ProfileImageKind::Avatar, t).unwrap();
+        assert!(cleared.avatar_data_url.is_none());
+        assert_eq!(cleared.banner_data_url.as_deref(), Some(banner.as_str()));
+        {
+            let conn = db.lock().unwrap();
+            let payload: String = conn
+                .query_row("SELECT payload FROM sync_queue WHERE entity_type = 'profile_settings'", [], |row| row.get(0))
+                .unwrap();
+            let payload: Value = serde_json::from_str(&payload).unwrap();
+            assert!(payload["avatarImage"].is_null(), "removing the picture clears it in the sync payload");
+            assert_eq!(payload["bannerImage"], banner);
+        }
+
+        // Wrong type, mismatched content, garbage base64, and oversized images are refused.
+        assert!(prefs.set_profile_image(ProfileImageKind::Avatar, "data:image/gif;base64,R0lGODlh", t).is_err());
+        assert!(prefs.set_profile_image(ProfileImageKind::Avatar, &encode_image_data_url(&webp_bytes(), "image/png"), t).is_err());
+        assert!(prefs.set_profile_image(ProfileImageKind::Avatar, "data:image/png;base64,***", t).is_err());
+        assert!(prefs.set_profile_image(ProfileImageKind::Avatar, "not-an-image", t).is_err());
+        let mut huge = b"\x89PNG\r\n\x1a\n".to_vec();
+        huge.extend(std::iter::repeat(0u8).take(MAX_AVATAR_BYTES));
+        let error = prefs.set_profile_image(ProfileImageKind::Avatar, &encode_image_data_url(&huge, "image/png"), t).unwrap_err();
+        assert!(error.to_string().contains("too large"), "{error}");
+        // The banner cap is larger than the avatar cap.
+        assert!(prefs.set_profile_image(ProfileImageKind::Banner, &encode_image_data_url(&huge, "image/png"), t).is_ok());
+        assert!(ProfileImageKind::parse("cover").is_err());
     }
 
     #[test]

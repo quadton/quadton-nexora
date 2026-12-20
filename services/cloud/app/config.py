@@ -19,6 +19,23 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     max_sync_batch: int = Field(default=100, ge=1, le=500)
 
+    # Database-backed rate limits. Disable with NEXORA_RATE_LIMIT_ENABLED=false in tests.
+    rate_limit_enabled: bool = True
+    rate_limit_login_attempts: int = Field(default=10, ge=1, le=1000)
+    rate_limit_login_window_seconds: int = Field(default=15 * 60, ge=1)
+    rate_limit_register_attempts: int = Field(default=10, ge=1, le=1000)
+    rate_limit_register_window_seconds: int = Field(default=15 * 60, ge=1)
+    rate_limit_refresh_attempts: int = Field(default=30, ge=1, le=10000)
+    rate_limit_refresh_window_seconds: int = Field(default=60, ge=1)
+    rate_limit_api_requests: int = Field(default=120, ge=1, le=100000)
+    rate_limit_api_window_seconds: int = Field(default=60, ge=1)
+    # Set true only behind a trusted reverse proxy that overwrites X-Forwarded-For.
+    trust_proxy_headers: bool = False
+
+    # Profile picture (256x256) and banner (1024x512) size caps in bytes.
+    max_avatar_bytes: int = Field(default=512 * 1024, ge=1024, le=8 * 1024 * 1024)
+    max_banner_bytes: int = Field(default=1024 * 1024, ge=1024, le=16 * 1024 * 1024)
+
     @field_validator("jwt_secret")
     @classmethod
     def secret_must_be_long(cls, value: str) -> str:

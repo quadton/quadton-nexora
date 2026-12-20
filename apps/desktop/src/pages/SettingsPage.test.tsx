@@ -6,6 +6,25 @@ import { AppProvider } from "../state/AppContext";
 import { baseSnapshot, fakeBridge, Ready } from "../test/fixtures";
 import type { AppSnapshot } from "../types";
 
+const { TINY_AVATAR, TINY_BANNER } = vi.hoisted(() => ({
+  TINY_AVATAR: "data:image/webp;base64,UklGRgAAAABXRUJQ",
+  TINY_BANNER: "data:image/webp;base64,UklGRgAAAABXRUJR",
+}));
+
+// jsdom has no canvas or image decoder. Keep the real file validators, and let the resize step
+// return a small fixed data URL so the upload flow can be tested end to end.
+vi.mock("../lib/profileImage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/profileImage")>();
+  return {
+    ...actual,
+    prepareProfileImage: vi.fn(async (file: File, kind: "avatar" | "banner") => {
+      const error = actual.validateProfileImageFile(file, kind);
+      if (error) throw new Error(error);
+      return kind === "avatar" ? TINY_AVATAR : TINY_BANNER;
+    }),
+  };
+});
+
 function renderSettings(snapshot: AppSnapshot, overrides: Record<string, unknown> = {}) {
   const bridge = fakeBridge(snapshot, overrides);
   render(
@@ -133,5 +152,66 @@ describe("Settings > Steam optional key flow", () => {
     expect(await screen.findByText(/Local profile on this PC\. Cloud sign-in is optional; Nexora works without an account\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in or create an account" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sign out/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("Settings > profile picture and banner", () => {
+  it("shows initials on the avatar color when no picture is set", async () => {
+    const snapshot = await baseSnapshot();
+    renderSettings(snapshot);
+
+    expect(await screen.findByLabelText("Upload profile picture")).toBeInTheDocument();
+    const avatar = document.querySelector(".account-avatar-row .avatar");
+    expect(avatar).not.toBeNull();
+    expect(avatar?.querySelector("img")).toBeNull();
+    expect(avatar?.textContent).toBe("N");
+    expect(screen.getByText(/No banner yet\./)).toBeInTheDocument();
+  });
+
+  it("uploads a picked picture, shows it right away, and saves it through the bridge", async () => {
+    const user = userEvent.setup();
+    const snapshot = await baseSnapshot();
+    const updated: AppSnapshot = { ...snapshot, profile: { ...snapshot.profile, avatarDataUrl: TINY_AVATAR } };
+    const bootstrap = vi.fn().mockResolvedValueOnce(snapshot).mockResolvedValue(updated);
+    const { bridge } = renderSettings(snapshot, { bootstrap });
+    const setProfileImage = (bridge as unknown as { setProfileImage: ReturnType<typeof vi.fn> }).setProfileImage;
+
+    const input = await screen.findByLabelText("Upload profile picture");
+    await user.upload(input, new File(["png-bytes"], "me.png", { type: "image/png" }));
+
+    await waitFor(() => expect(setProfileImage).toHaveBeenCalledWith("avatar", TINY_AVATAR));
+    await waitFor(() => expect(document.querySelector(".account-avatar-row .avatar img")).toHaveAttribute("src", TINY_AVATAR));
+  });
+
+  it("uploads a banner and removes both pictures through the bridge", async () => {
+    const user = userEvent.setup();
+    const snapshot = await baseSnapshot();
+    snapshot.profile = { ...snapshot.profile, bannerDataUrl: TINY_BANNER };
+    const cleared: AppSnapshot = { ...snapshot, profile: { ...snapshot.profile, bannerDataUrl: null } };
+    const bootstrap = vi.fn().mockResolvedValueOnce(snapshot).mockResolvedValue(cleared);
+    const { bridge } = renderSettings(snapshot, { bootstrap });
+    const removeProfileImage = (bridge as unknown as { removeProfileImage: ReturnType<typeof vi.fn> }).removeProfileImage;
+
+    expect(await screen.findByAltText("Profile banner preview")).toHaveAttribute("src", TINY_BANNER);
+    await user.click(screen.getByRole("button", { name: "Remove banner" }));
+    await waitFor(() => expect(removeProfileImage).toHaveBeenCalledWith("banner"));
+    expect(screen.queryByAltText("Profile banner preview")).not.toBeInTheDocument();
+  });
+
+  it("rejects wrong file types and oversized files with a clear message", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const snapshot = await baseSnapshot();
+    const { bridge } = renderSettings(snapshot);
+    const setProfileImage = (bridge as unknown as { setProfileImage: ReturnType<typeof vi.fn> }).setProfileImage;
+
+    const input = await screen.findByLabelText("Upload profile picture");
+    await user.upload(input, new File(["gif-bytes"], "anim.gif", { type: "image/gif" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Use a PNG, JPEG, or WebP image.");
+
+    const huge = new File(["x"], "huge.png", { type: "image/png" });
+    Object.defineProperty(huge, "size", { value: 11 * 1024 * 1024 });
+    await user.upload(input, huge);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/too large/i);
+    expect(setProfileImage).not.toHaveBeenCalled();
   });
 });

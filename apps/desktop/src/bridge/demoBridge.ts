@@ -2,6 +2,7 @@ import sampleExtensionManifest from "../../../../extensions/playtime-pulse/manif
 import { ALL_CATALOG, ALL_GAME_SEEDS, DETAILED_GAMES, type GameSeed } from "../data/catalog";
 import { PREVIEW_PLATFORMS } from "../data/platforms";
 import { buildPlaytimeReport } from "../lib/playtime";
+import { validateImageDataUrl } from "../lib/profileImage";
 import { BUILTIN_THEMES, builtInThemeViews, parseThemeJson, validateTheme } from "../lib/themes";
 import {
   BACKLOG_STATUSES,
@@ -28,6 +29,7 @@ import {
   type OwnershipReport,
   type PlaySession,
   type Platform,
+  type ProfileImageKind,
   type ProfileSettings,
   type SaveLaunchProfileInput,
   type ScanReport,
@@ -266,6 +268,8 @@ export function createDemoState(now: Date = new Date()): DemoState {
       displayName: "Nova",
       bio: "Slowly working through a very specific backlog.",
       avatarColor: "#60466F",
+      avatarDataUrl: null,
+      bannerDataUrl: null,
       visibility: "friends",
       sharePlaytime: false,
       shareAchievements: false,
@@ -311,6 +315,9 @@ function loadState(): DemoState {
     if (parsed.version !== 2 || !parsed.profile || !Array.isArray(parsed.dashboard)) return createDemoState();
     // Built-in themes and manifests can change between releases; merge from code.
     parsed.communityThemes = (parsed.communityThemes ?? []).filter((theme) => !BUILTIN_THEMES.some((b) => b.id === theme.id));
+    // Profiles saved before pictures existed have no image fields yet.
+    parsed.profile.avatarDataUrl ??= null;
+    parsed.profile.bannerDataUrl ??= null;
     return parsed;
   } catch {
     return createDemoState();
@@ -900,6 +907,22 @@ export class DemoBridge {
       }
     }
     profile.updatedAt = this.now().toISOString();
+    this.persist();
+  }
+
+  async setProfileImage(kind: ProfileImageKind, dataUrl: string): Promise<void> {
+    const error = validateImageDataUrl(dataUrl, kind);
+    if (error) throw new Error(error);
+    if (kind === "avatar") this.state.profile.avatarDataUrl = dataUrl;
+    else this.state.profile.bannerDataUrl = dataUrl;
+    this.state.profile.updatedAt = this.now().toISOString();
+    this.persist();
+  }
+
+  async removeProfileImage(kind: ProfileImageKind): Promise<void> {
+    if (kind === "avatar") this.state.profile.avatarDataUrl = null;
+    else this.state.profile.bannerDataUrl = null;
+    this.state.profile.updatedAt = this.now().toISOString();
     this.persist();
   }
 

@@ -18,6 +18,8 @@ export function fakeBridge(snapshot: AppSnapshot, overrides: Record<string, unkn
     connectSteamOwnership: vi.fn(),
     getActiveSession: vi.fn(async () => null),
     updateProfile: vi.fn(async () => {}),
+    setProfileImage: vi.fn(async () => {}),
+    removeProfileImage: vi.fn(async () => {}),
     setAppearance: vi.fn(async () => {}),
     activateTheme: vi.fn(async () => {}),
     setDashboard: vi.fn(async () => {}),

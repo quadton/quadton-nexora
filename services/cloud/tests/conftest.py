@@ -30,10 +30,42 @@ def app(tmp_path, monkeypatch):
         jwt_secret=TEST_SECRET,
         access_token_minutes=15,
         refresh_token_days=30,
+        # Rate limiting is covered by its own tests with the limiter enabled.
+        rate_limit_enabled=False,
     )
     application = create_app(settings)
     yield application
     application.state.db.dispose()
+
+
+@pytest.fixture
+def make_app(tmp_path, monkeypatch):
+    """Builds additional app instances against one migrated database (for multi-process tests)."""
+    database_url = f"sqlite:///{tmp_path / 'nexora-rate-limit.sqlite3'}"
+    monkeypatch.setenv("NEXORA_DATABASE_URL", database_url)
+    cfg = Config(str(CLOUD_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(CLOUD_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(cfg, "head")
+    created = []
+
+    def factory(**overrides):
+        values = dict(
+            environment="test",
+            database_url=database_url,
+            jwt_secret=TEST_SECRET,
+            access_token_minutes=15,
+            refresh_token_days=30,
+            rate_limit_enabled=True,
+        )
+        values.update(overrides)
+        application = create_app(Settings(**values))
+        created.append(application)
+        return application
+
+    yield factory
+    for application in created:
+        application.state.db.dispose()
 
 
 @pytest.fixture

@@ -24,7 +24,7 @@ use nexora_core::launcher::{watch_process_names, LaunchRequest};
 use nexora_core::library::ManualGameInput;
 use nexora_core::models::{BacklogStatus, LaunchMethod, Platform};
 use nexora_core::monitor::{SessionTracker, SystemProcessProbe, TRACKER_INTERVAL_SECONDS};
-use nexora_core::preferences::{DashboardWidget, WishlistInput};
+use nexora_core::preferences::{DashboardWidget, ProfileImageKind, WishlistInput};
 use nexora_core::secrets::{KeyringSecretStore, SteamCredentialVault, SteamCredentials};
 use nexora_core::sync::SyncEngine;
 use nexora_core::token_store::KeyringTokenStore;
@@ -478,6 +478,23 @@ fn update_profile(state: State<'_, AppState>, patch: Value) -> CoreResult<()> {
     Ok(())
 }
 
+/// Stores a client-resized profile picture (`avatar`) or `banner` as a PNG/JPEG/WebP data URL.
+/// The image is saved in local SQLite, works offline, and queues the profile for sync.
+#[tauri::command]
+fn set_profile_image(state: State<'_, AppState>, kind: String, data_url: String) -> CoreResult<()> {
+    let kind = ProfileImageKind::parse(&kind)?;
+    state.core.preferences.set_profile_image(kind, &data_url, Utc::now())?;
+    Ok(())
+}
+
+/// Removes the uploaded picture or banner so the avatar color fallback applies again.
+#[tauri::command]
+fn remove_profile_image(state: State<'_, AppState>, kind: String) -> CoreResult<()> {
+    let kind = ProfileImageKind::parse(&kind)?;
+    state.core.preferences.remove_profile_image(kind, Utc::now())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn set_dashboard(state: State<'_, AppState>, layout: Vec<DashboardWidget>) -> CoreResult<()> {
     state.core.preferences.set_dashboard(&layout, Utc::now())?;
@@ -679,6 +696,8 @@ pub fn run() {
             set_extension_permission,
             run_extension,
             update_profile,
+            set_profile_image,
+            remove_profile_image,
             set_dashboard,
             set_appearance,
             set_featured_game,

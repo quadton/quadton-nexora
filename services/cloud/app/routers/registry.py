@@ -6,12 +6,15 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..deps import AuthContext, get_auth, get_db, get_optional_auth, require_admin
+from ..deps import AuthContext, get_db, get_optional_auth, require_admin
 from ..models import CommunityPackage, PackageReview, Profile, User, utcnow
+from ..ratelimit import ip_rate_limit, user_rate_limit
 from ..schemas import PackageCreate, PackageModeration, PackageOut, PackageReviewCreate, PackageReviewOut, UserPublic
 from ..extensions_catalog import EXTENSION_CAPABILITIES
 
 router = APIRouter(tags=["community repository"])
+require_api_limit = user_rate_limit("api")
+public_ip_limit = ip_rate_limit("api")
 
 MAX_MANIFEST_BYTES = 64 * 1024
 
@@ -59,7 +62,7 @@ def _package_out(db: Session, package: CommunityPackage) -> PackageOut:
 
 
 @router.post("/registry/packages", response_model=PackageOut, status_code=status.HTTP_201_CREATED)
-def submit_package(payload: PackageCreate, auth: AuthContext = Depends(get_auth), db: Session = Depends(get_db)) -> PackageOut:
+def submit_package(payload: PackageCreate, auth: AuthContext = Depends(require_api_limit), db: Session = Depends(get_db)) -> PackageOut:
     encoded = json.dumps(payload.manifest, separators=(",", ":"))
     if len(encoded.encode("utf-8")) > MAX_MANIFEST_BYTES:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Manifest exceeds 64 KiB")
@@ -107,6 +110,7 @@ def list_packages(
     limit: int = Query(default=50, ge=1, le=100),
     db: Session = Depends(get_db),
     auth: AuthContext | None = Depends(get_optional_auth),
+    _limit: None = Depends(public_ip_limit),
 ) -> list[PackageOut]:
     stmt = select(CommunityPackage)
     if mine:
@@ -125,7 +129,7 @@ def list_packages(
 
 
 @router.get("/registry/packages/{package_id}", response_model=PackageOut)
-def get_package(package_id: str, auth: AuthContext = Depends(get_auth), db: Session = Depends(get_db)) -> PackageOut:
+def get_package(package_id: str, auth: AuthContext = Depends(require_api_limit), db: Session = Depends(get_db)) -> PackageOut:
     package = db.get(CommunityPackage, package_id)
     if package is None or (package.status != "published" and package.author_id != auth.user.id and not auth.user.is_admin):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Package not found")
@@ -136,7 +140,7 @@ def get_package(package_id: str, auth: AuthContext = Depends(get_auth), db: Sess
 def review_package(
     package_id: str,
     payload: PackageReviewCreate,
-    auth: AuthContext = Depends(get_auth),
+    auth: AuthContext = Depends(require_api_limit),
     db: Session = Depends(get_db),
 ) -> PackageReviewOut:
     package = db.get(CommunityPackage, package_id)
@@ -163,7 +167,11 @@ def review_package(
 
 
 @router.get("/registry/packages/{package_id}/reviews", response_model=list[PackageReviewOut])
-def list_reviews(package_id: str, db: Session = Depends(get_db)) -> list[PackageReviewOut]:
+def list_reviews(
+    package_id: str,
+    db: Session = Depends(get_db),
+    _limit: None = Depends(public_ip_limit),
+) -> list[PackageReviewOut]:
     package = db.get(CommunityPackage, package_id)
     if package is None or package.status != "published":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published package not found")
@@ -194,6 +202,7 @@ def moderate_package(
     package_id: str,
     payload: PackageModeration,
     _admin: AuthContext = Depends(require_admin),
+    _limit: AuthContext = Depends(require_api_limit),
     db: Session = Depends(get_db),
 ) -> PackageOut:
     package = db.get(CommunityPackage, package_id)

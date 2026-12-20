@@ -195,6 +195,29 @@ describe("DemoBridge profile, wishlist, and auth", () => {
     await expect(bridge.updateProfile({ avatarColor: "purple" })).rejects.toThrow(/hex/);
   });
 
+  it("stores profile pictures and banners locally and keeps avatarColor as the fallback", async () => {
+    const { bridge } = makeBridge();
+    const image = "data:image/webp;base64,UklGRgAAAABXRUJQ";
+    let snapshot = await bridge.bootstrap();
+    expect(snapshot.profile.avatarDataUrl).toBeNull();
+    expect(snapshot.profile.bannerDataUrl).toBeNull();
+
+    await bridge.setProfileImage("avatar", image);
+    await bridge.setProfileImage("banner", image);
+    snapshot = await bridge.bootstrap();
+    expect(snapshot.profile.avatarDataUrl).toBe(image);
+    expect(snapshot.profile.bannerDataUrl).toBe(image);
+    expect(snapshot.profile.avatarColor).toBe("#60466F");
+
+    await expect(bridge.setProfileImage("avatar", "data:image/gif;base64,AAAA")).rejects.toThrow(/PNG, JPEG, or WebP/);
+    await expect(bridge.setProfileImage("avatar", `data:image/png;base64,${"A".repeat(800_000)}`)).rejects.toThrow(/512 KB/);
+
+    await bridge.removeProfileImage("avatar");
+    snapshot = await bridge.bootstrap();
+    expect(snapshot.profile.avatarDataUrl).toBeNull();
+    expect(snapshot.profile.bannerDataUrl).toBe(image);
+  });
+
   it("adds and removes wishlist entries", async () => {
     const { bridge } = makeBridge();
     await expect(bridge.addWishlist({ gameId: "tidewright", title: "Tidewright" })).rejects.toThrow(/already on your wishlist/);

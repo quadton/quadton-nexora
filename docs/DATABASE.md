@@ -2,7 +2,7 @@
 
 Nexora has two separate databases with different jobs. Local SQLite is the source of truth for a device; PostgreSQL stores account-level and optional cloud data.
 
-## Local SQLite (`crates/nexora-core/migrations/0001_initial.sql`)
+## Local SQLite (`crates/nexora-core/migrations/0001_initial.sql` and later migrations)
 
 Opened by `Database::open(data_dir/nexora.sqlite3)`. Foreign keys are on, WAL journaling is used for file databases, and migrations are tracked in `schema_migrations`.
 
@@ -41,7 +41,7 @@ settings                               account_cache (single row, id = 1)
 | Wishlist | `wishlist` | Target price, currency, notes, release notification flag, HTTPS store link. Persisted locally by the desktop shell through `PreferencesService`; device-local and not in the cloud sync contract |
 | Sync | `sync_queue`, `sync_state` | Outbox with one pending row per `(entity_type, entity_id)`, base version, attempts, last error |
 | Community | `themes`, `extensions`, `extension_permissions` | Validated manifests, per-capability grants and revocations |
-| Account cache | `account_cache`, `profile_settings`, `settings` | Profile visibility defaults to `friends`; all share flags default to off |
+| Account cache | `account_cache`, `profile_settings`, `settings` | Profile visibility defaults to `friends`; all share flags default to off. Migration 3 adds `avatar_image`, `avatar_mime`, `banner_image`, `banner_mime` to `profile_settings`; bytes stay local-first and sync as data URLs in the `profile_settings` record |
 | Audit | `activity_events` | Local activity log; never contains credentials |
 
 ### Sync vs local-only
@@ -76,7 +76,7 @@ community_packages 1──* package_reviews      themes/extensions registry meta
 | Table | Purpose |
 | --- | --- |
 | `users` | Account identity, Argon2id password hash, status |
-| `profiles` | Display name, bio, avatar color, visibility, share flags |
+| `profiles` | Bio, avatar color (fallback), visibility, share flags, uploaded avatar and banner bytes (`LargeBinary`/`bytea`) with content type and update time. Migration `0002_profile_images` |
 | `devices` | Named devices per user; used by `/devices` management |
 | `auth_sessions` | Hashed opaque refresh tokens, expiry, revocation, rotation |
 | `sync_counters` | One sequence row per user; source of `seq` values |
@@ -86,5 +86,7 @@ community_packages 1──* package_reviews      themes/extensions registry meta
 | `catalog_games` | Discovery metadata; no storefront checkout |
 | `community_packages` | Repository entries with kind, version, author, permissions, status |
 | `package_reviews` | Ratings and reviews for community packages |
+| `rate_limit_buckets` | One lock row per rate limit key; serializes checks across API processes |
+| `rate_limit_hits` | Sliding-window hit log `(bucket, created_at)` used for counts and `Retry-After` |
 
 The cloud never accepts installation paths, executable locations, tokens, or device secrets in sync payloads; the sync router validates entity types and strips/handles records according to the sync contract.

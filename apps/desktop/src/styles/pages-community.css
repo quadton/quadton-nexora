@@ -1090,6 +1090,48 @@
   margin-top: 2px;
 }
 
+.profile-image-editor {
+  display: grid;
+  gap: 14px;
+}
+
+.profile-banner-upload {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px dashed var(--nx-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--nx-bg-elevated) 46%, transparent);
+}
+
+.profile-banner-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.profile-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-banner {
+  margin: 0 0 12px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.profile-banner img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+}
+
 .account-avatar-row {
   display: flex;
   align-items: center;

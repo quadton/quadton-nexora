@@ -40,8 +40,14 @@ Installations, executable paths, and launch profiles are **not** valid sync enti
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/v1/users/{user_id}/profile` | Public/friend profile, filtered by visibility and share flags |
+| GET | `/api/v1/users/{user_id}/profile` | Public/friend profile, filtered by visibility and share flags. Includes `avatarUrl` and `bannerUrl` paths when images are set |
 | PATCH | `/api/v1/me/profile` | Update display name, bio, avatar color, visibility, share flags |
+| PUT | `/api/v1/me/profile/avatar` | Upload a profile picture as the raw body (`Content-Type: image/png`, `image/jpeg`, or `image/webp`); cap `NEXORA_MAX_AVATAR_BYTES` (default 512 KiB) |
+| DELETE | `/api/v1/me/profile/avatar` | Remove the profile picture; `avatarColor` stays the fallback |
+| PUT | `/api/v1/me/profile/banner` | Upload a banner the same way; cap `NEXORA_MAX_BANNER_BYTES` (default 1 MiB) |
+| DELETE | `/api/v1/me/profile/banner` | Remove the banner |
+| GET | `/api/v1/users/{user_id}/avatar` | Serve the uploaded profile picture bytes, or `404` when none is set |
+| GET | `/api/v1/users/{user_id}/banner` | Serve the uploaded banner bytes, or `404` when none is set |
 | POST | `/api/v1/friends/requests` | Send friend request |
 | GET | `/api/v1/friends` | List friendships and pending requests |
 | POST | `/api/v1/friends/requests/{friendship_id}/accept` | Accept request |
@@ -49,6 +55,10 @@ Installations, executable paths, and launch profiles are **not** valid sync enti
 | GET | `/api/v1/feed` | Activity feed limited to what friends share |
 
 Default profile visibility is `friends`; playtime, achievements, activity, and collection sharing default to off.
+
+Profile picture and banner bytes live on the `profiles` row (PostgreSQL `bytea`) and are capped in size. Only PNG, JPEG, and WebP are accepted; SVG and other formats are refused. The image is checked against its magic bytes, not only its declared type. Uploads and `avatarImage`/`bannerImage` in `profile_settings` sync records share the same validation. `avatarColor` remains the fallback when no picture is set. Image URLs are public and unauthenticated so clients can render them in an `<img>` tag; profile visibility still controls the text fields (bio, sharing flags). Image URLs are local API paths such as `/api/v1/users/{id}/avatar?v=<unix>`.
+
+The `profile_settings` sync payload may include `avatarImage` and `bannerImage` as PNG/JPEG/WebP base64 data URLs (or `null` to remove). Omitting a key keeps the current image. An applied record also updates the profile row so the avatar/banner endpoints serve the same image.
 
 ## Discovery and catalog
 
@@ -73,9 +83,27 @@ Default profile visibility is `friends`; playtime, achievements, activity, and c
 
 Repository packages are metadata. The client does not browse or install from the repository yet; the desktop extension page works with locally installed manifests.
 
+## Rate limits
+
+All limits are stored in the database (`rate_limit_buckets`, `rate_limit_hits`) as a sliding-window log, so they hold across several stateless API processes. No counters live in process memory. When a limit is reached the API returns `429 Too Many Requests` with a `Retry-After` header (seconds) and this body:
+
+```json
+{ "detail": "Too many requests. Try again in 42 seconds." }
+```
+
+| Route group | Key | Default limit | Settings |
+| --- | --- | --- | --- |
+| `POST /auth/login` | client IP **and** SHA-256 of the email | 10 per 15 minutes each | `NEXORA_RATE_LIMIT_LOGIN_ATTEMPTS`, `NEXORA_RATE_LIMIT_LOGIN_WINDOW_SECONDS` |
+| `POST /auth/register` | client IP **and** SHA-256 of the email | 10 per 15 minutes each | `NEXORA_RATE_LIMIT_REGISTER_ATTEMPTS`, `NEXORA_RATE_LIMIT_REGISTER_WINDOW_SECONDS` |
+| `POST /auth/refresh` | client IP | 30 per minute | `NEXORA_RATE_LIMIT_REFRESH_ATTEMPTS`, `NEXORA_RATE_LIMIT_REFRESH_WINDOW_SECONDS` |
+| Sync, social, devices, profile, registry writes, admin | signed-in user id | 120 per minute | `NEXORA_RATE_LIMIT_API_REQUESTS`, `NEXORA_RATE_LIMIT_API_WINDOW_SECONDS` |
+| Public discovery and registry reads | client IP | 120 per minute | same API settings |
+
+Email addresses are hashed before they are used as a bucket key. The client IP is `request.client.host`; set `NEXORA_TRUST_PROXY_HEADERS=true` only when a trusted reverse proxy overwrites `X-Forwarded-For`. Set `NEXORA_RATE_LIMIT_ENABLED=false` (or `rate_limit_enabled=False` in tests) to turn limiting off. The limiter lives in `app/ratelimit.py`.
+
 ## Error format and limits
 
-- Validation errors use `422`; auth failures `401`; forbidden `403`; missing resources `404`; conflicts are reported inside sync responses.
+- Validation errors use `422`; auth failures `401`; forbidden `403`; missing resources `404`; too many requests `429`; image too large `413`; unsupported image type `415`; conflicts are reported inside sync responses.
 - Request bodies are validated by Pydantic schemas. Sync payload size, batch size, field lengths, URL schemes, and ownership boundaries are enforced server-side.
 - HTTPS is mandatory outside localhost development (`NEXORA_DATABASE_URL`-style config validation lives in the Rust `CloudContext`; the API itself should sit behind TLS in deployment).
 - Do not send passwords or tokens in URLs or logs.

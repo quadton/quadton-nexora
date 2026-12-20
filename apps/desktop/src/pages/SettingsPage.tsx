@@ -1,11 +1,13 @@
-import { CircleAlert, CircleCheck, HardDrive, Info, KeyRound, LoaderCircle, LogOut, Minus, Palette, RefreshCw, RotateCcw, Save, ShieldCheck } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { CircleAlert, CircleCheck, HardDrive, Info, KeyRound, LoaderCircle, LogOut, Minus, Palette, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Avatar } from "../components/Avatar";
 import { Modal } from "../components/Modal";
 import { SteamKeySetup } from "../components/SteamKeySetup";
 import { DemoBridge } from "../bridge/demoBridge";
 import { CAPABILITY_LABELS, PLATFORM_LABELS } from "../data/platforms";
-import { formatDate, formatRelative, initials } from "../lib/format";
-import type { AppearanceSettings, CapabilityLevel, PlatformDescriptor } from "../types";
+import { formatDate, formatRelative } from "../lib/format";
+import { prepareProfileImage, PROFILE_IMAGE_ACCEPT } from "../lib/profileImage";
+import type { AppearanceSettings, CapabilityLevel, PlatformDescriptor, ProfileImageKind } from "../types";
 import { useApp, useSnapshot } from "../state/AppContext";
 
 const CAP_COLORS = ["#60466F", "#8B5E9E", "#3E6B6B", "#8A5A3C", "#4B5B8F", "#7A4B62"];
@@ -70,6 +72,9 @@ export function SettingsPage() {
   const [name, setName] = useState(snapshot.profile.displayName);
   const [bio, setBio] = useState(snapshot.profile.bio);
   const [avatarColor, setAvatarColor] = useState(snapshot.profile.avatarColor);
+  const [avatarImage, setAvatarImage] = useState<string | null>(snapshot.profile.avatarDataUrl);
+  const [bannerImage, setBannerImage] = useState<string | null>(snapshot.profile.bannerDataUrl);
+  const [uploading, setUploading] = useState<ProfileImageKind | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -81,7 +86,9 @@ export function SettingsPage() {
     setName(snapshot.profile.displayName);
     setBio(snapshot.profile.bio);
     setAvatarColor(snapshot.profile.avatarColor);
-  }, [snapshot.profile.displayName, snapshot.profile.bio, snapshot.profile.avatarColor, snapshot.profile.updatedAt]);
+    setAvatarImage(snapshot.profile.avatarDataUrl);
+    setBannerImage(snapshot.profile.bannerDataUrl);
+  }, [snapshot.profile.displayName, snapshot.profile.bio, snapshot.profile.avatarColor, snapshot.profile.avatarDataUrl, snapshot.profile.bannerDataUrl, snapshot.profile.updatedAt]);
 
   const dirty = name.trim() !== snapshot.profile.displayName || bio !== snapshot.profile.bio || avatarColor !== snapshot.profile.avatarColor;
 
@@ -102,6 +109,49 @@ export function SettingsPage() {
       setProfileError(error instanceof Error ? error.message : "Profile could not be saved.");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  // Picked images are cropped and resized in the browser, shown at once, then saved locally.
+  // Nothing here needs a cloud account or a network connection.
+  const pickImage = async (event: ChangeEvent<HTMLInputElement>, kind: ProfileImageKind) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || uploading) return;
+    setProfileError(null);
+    setUploading(kind);
+    const apply = kind === "avatar" ? setAvatarImage : setBannerImage;
+    const previous = kind === "avatar" ? snapshot.profile.avatarDataUrl : snapshot.profile.bannerDataUrl;
+    try {
+      const dataUrl = await prepareProfileImage(file, kind);
+      apply(dataUrl);
+      await bridge.setProfileImage(kind, dataUrl);
+      await refresh();
+      toast(kind === "avatar" ? "Profile picture updated." : "Banner updated.", "success");
+    } catch (error) {
+      apply(previous);
+      setProfileError(error instanceof Error ? error.message : "The image could not be saved.");
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const removeImage = async (kind: ProfileImageKind) => {
+    if (uploading) return;
+    setProfileError(null);
+    setUploading(kind);
+    const apply = kind === "avatar" ? setAvatarImage : setBannerImage;
+    const previous = kind === "avatar" ? snapshot.profile.avatarDataUrl : snapshot.profile.bannerDataUrl;
+    apply(null);
+    try {
+      await bridge.removeProfileImage(kind);
+      await refresh();
+      toast(kind === "avatar" ? "Profile picture removed. Avatar color is used again." : "Banner removed.", "success");
+    } catch (error) {
+      apply(previous);
+      setProfileError(error instanceof Error ? error.message : "The image could not be removed.");
+    } finally {
+      setUploading(null);
     }
   };
 
@@ -176,14 +226,64 @@ export function SettingsPage() {
               </div>
             ) : null}
             <form className="account-form" onSubmit={saveProfile}>
-              <div className="account-avatar-row">
-                <span className="avatar avatar-lg" style={{ background: avatarColor }} aria-hidden="true">{initials(name || snapshot.profile.displayName)}</span>
-                <div>
-                  <span className="field-label" style={{ marginBottom: 8 }}>Avatar color</span>
-                  <div className="color-row" role="group" aria-label="Avatar color">
-                    {CAP_COLORS.map((color) => (
-                      <button key={color} type="button" className={`color-swatch${avatarColor === color ? " active" : ""}`} style={{ background: color }} aria-label={`Use avatar color ${color}`} aria-pressed={avatarColor === color} onClick={() => setAvatarColor(color)} />
-                    ))}
+              <div className="profile-image-editor">
+                <div className="profile-banner-upload">
+                  {bannerImage ? (
+                    <img className="profile-banner-preview" src={bannerImage} alt="Profile banner preview" />
+                  ) : (
+                    <span className="field-hint">No banner yet. A banner is a 1024 × 512 PNG, JPEG, or WebP image up to 1 MB.</span>
+                  )}
+                  <div className="profile-image-actions">
+                    <label className="btn btn-secondary btn-sm" htmlFor="profile-banner-input">
+                      {uploading === "banner" ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />}
+                      Upload banner
+                    </label>
+                    <input
+                      id="profile-banner-input"
+                      className="sr-only"
+                      type="file"
+                      accept={PROFILE_IMAGE_ACCEPT}
+                      aria-label="Upload banner"
+                      onChange={(event) => void pickImage(event, "banner")}
+                      disabled={uploading !== null || savingProfile}
+                    />
+                    {bannerImage ? (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void removeImage("banner")} disabled={uploading !== null}>
+                        <Trash2 size={14} aria-hidden="true" /> Remove banner
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="account-avatar-row">
+                  <Avatar name={name || snapshot.profile.displayName} color={avatarColor} image={avatarImage} size="lg" />
+                  <div>
+                    <span className="field-label" style={{ marginBottom: 8 }}>Profile picture and avatar color</span>
+                    <div className="color-row" role="group" aria-label="Avatar color">
+                      {CAP_COLORS.map((color) => (
+                        <button key={color} type="button" className={`color-swatch${avatarColor === color ? " active" : ""}`} style={{ background: color }} aria-label={`Use avatar color ${color}`} aria-pressed={avatarColor === color} onClick={() => setAvatarColor(color)} />
+                      ))}
+                    </div>
+                    <div className="profile-image-actions">
+                      <label className="btn btn-secondary btn-sm" htmlFor="profile-avatar-input">
+                        {uploading === "avatar" ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />}
+                        Upload picture
+                      </label>
+                      <input
+                        id="profile-avatar-input"
+                        className="sr-only"
+                        type="file"
+                        accept={PROFILE_IMAGE_ACCEPT}
+                        aria-label="Upload profile picture"
+                        onChange={(event) => void pickImage(event, "avatar")}
+                        disabled={uploading !== null || savingProfile}
+                      />
+                      {avatarImage ? (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void removeImage("avatar")} disabled={uploading !== null}>
+                          <Trash2 size={14} aria-hidden="true" /> Remove picture
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="field-hint">Resized to 256 × 256. PNG, JPEG, or WebP up to 512 KB. Without a picture, your initials show on the avatar color.</p>
                   </div>
                 </div>
               </div>

@@ -297,10 +297,16 @@ export interface WishlistItem {
 
 export type Visibility = "private" | "friends" | "public";
 
+export type ProfileImageKind = "avatar" | "banner";
+
 export interface ProfileSettings {
   displayName: string;
   bio: string;
   avatarColor: string;
+  /** Uploaded picture as a PNG/JPEG/WebP data URL. Null means initials on avatarColor. */
+  avatarDataUrl: string | null;
+  /** Uploaded banner as a PNG/JPEG/WebP data URL. */
+  bannerDataUrl: string | null;
   visibility: Visibility;
   sharePlaytime: boolean;
   shareAchievements: boolean;
@@ -341,6 +347,7 @@ export interface FriendPreview {
   name: string;
   handle: string;
   avatarColor: string;
+  avatarDataUrl?: string | null;
   status: "friends" | "incoming" | "outgoing";
   favoriteGenre: string;
   weekSeconds: number;
@@ -350,6 +357,7 @@ export interface ActivityPreview {
   id: string;
   actorName: string;
   avatarColor: string;
+  avatarDataUrl?: string | null;
   summary: string;
   detail: string;
   at: string;

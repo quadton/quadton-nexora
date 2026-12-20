@@ -682,6 +682,44 @@ mod private {
                 updated_at
             ],
         )?;
+        apply_remote_image(conn, payload, "avatarImage", "avatar_image", "avatar_mime", crate::preferences::MAX_AVATAR_BYTES)?;
+        apply_remote_image(conn, payload, "bannerImage", "banner_image", "banner_mime", crate::preferences::MAX_BANNER_BYTES)?;
+        Ok(())
+    }
+
+    /// Profile images arrive as data URLs inside the profile_settings record. Invalid or
+    /// oversized images are ignored with a warning so one bad record cannot block sync.
+    fn apply_remote_image(
+        conn: &Connection,
+        payload: &Value,
+        field: &str,
+        bytes_column: &str,
+        mime_column: &str,
+        max_bytes: usize,
+    ) -> Result<()> {
+        let Some(value) = payload.get(field) else {
+            return Ok(());
+        };
+        if value.is_null() {
+            conn.execute(
+                &format!("UPDATE profile_settings SET {bytes_column} = NULL, {mime_column} = NULL WHERE id = 1"),
+                [],
+            )?;
+            return Ok(());
+        }
+        let Some(data_url) = value.as_str() else {
+            tracing::warn!(field, "ignoring remote profile image that is not a string");
+            return Ok(());
+        };
+        match crate::preferences::decode_image_data_url(data_url, max_bytes) {
+            Ok((bytes, mime)) => {
+                conn.execute(
+                    &format!("UPDATE profile_settings SET {bytes_column} = ?1, {mime_column} = ?2 WHERE id = 1"),
+                    params![bytes, mime],
+                )?;
+            }
+            Err(error) => tracing::warn!(field, %error, "ignoring invalid remote profile image"),
+        }
         Ok(())
     }
 }
@@ -901,6 +939,35 @@ mod tests {
         assert_eq!(status, "want_to_play");
         assert!(verified);
         assert_eq!(engine.status().unwrap().last_pull_cursor, 3);
+    }
+
+    #[test]
+    fn pull_applies_profile_images_and_ignores_invalid_ones() {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&[0u8; 32]);
+        let mut webp = b"RIFF".to_vec();
+        webp.extend_from_slice(&[0, 0, 0, 0]);
+        webp.extend_from_slice(b"WEBP");
+        webp.extend_from_slice(b"VP8 ");
+        webp.extend_from_slice(&[0u8; 8]);
+        let avatar_url = crate::preferences::encode_image_data_url(&png, "image/png");
+        let banner_url = crate::preferences::encode_image_data_url(&webp, "image/webp");
+        let (db, _library, engine, _http, _game_id, now) = setup(vec![Ok(json!({
+            "records": [
+                {"seq": 1, "entityType": "profile_settings", "entityId": "profile", "version": 1, "deleted": false,
+                 "payload": {"displayName": "Pilot", "bio": "Hi", "avatarColor": "#60466F", "avatarImage": avatar_url, "bannerImage": null, "updatedAt": "2026-05-01T09:00:00.000Z"}},
+                {"seq": 2, "entityType": "profile_settings", "entityId": "profile", "version": 2, "deleted": false,
+                 "payload": {"displayName": "Pilot", "bio": "Hi", "avatarColor": "#60466F", "avatarImage": "data:image/gif;base64,AAAA", "bannerImage": banner_url, "updatedAt": "2026-05-01T09:05:00.000Z"}}
+            ],
+            "nextCursor": 2, "hasMore": false
+        }))]);
+        let report = engine.pull(now).unwrap();
+        assert_eq!(report.applied, 2);
+        let profile = crate::preferences::PreferencesService::new(db.clone()).profile().unwrap();
+        assert_eq!(profile.display_name, "Pilot");
+        assert_eq!(profile.avatar_data_url.as_deref(), Some(avatar_url.as_str()), "an invalid remote avatar is ignored, not cleared");
+        assert_eq!(profile.banner_data_url.as_deref(), Some(banner_url.as_str()));
+        assert_eq!(profile.avatar_color, "#60466F");
     }
 
     #[test]

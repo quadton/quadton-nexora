@@ -63,6 +63,7 @@ class UserPublic(CamelModel):
     display_name: str
     is_verified_publisher: bool = False
     avatar_color: str = "#60466F"
+    avatar_url: str | None = None
 
 
 class DeviceOut(CamelModel):
@@ -94,7 +95,18 @@ class ProfileOut(CamelModel):
     share_achievements: bool
     share_activity: bool
     share_collections: bool
+    avatar_url: str | None = None
+    banner_url: str | None = None
+    avatar_updated_at: datetime | None = None
+    banner_updated_at: datetime | None = None
     updated_at: datetime
+
+    @field_validator("avatar_url", "banner_url")
+    @classmethod
+    def image_urls_are_local_paths(cls, value: str | None) -> str | None:
+        if value is not None and not value.startswith("/"):
+            raise ValueError("profile image URLs must be local API paths")
+        return value
 
 
 class ProfileUpdate(CamelModel):

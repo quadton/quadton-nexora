@@ -73,6 +73,9 @@ class ProfileSettingsPayload(_Payload):
     display_name: str | None = Field(default=None, min_length=1, max_length=60)
     bio: str | None = Field(default=None, max_length=280)
     avatar_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    # Base64 data URLs. ``null`` removes the picture; omitting the key keeps the current one.
+    avatar_image: str | None = Field(default=None, max_length=3_000_000)
+    banner_image: str | None = Field(default=None, max_length=6_000_000)
     profile_visibility: Literal["private", "friends", "public"] | None = None
     share_playtime: bool | None = None
     share_achievements: bool | None = None
@@ -90,7 +93,12 @@ _MODELS = {
 }
 
 
-def validate_sync_payload(entity_type: str, entity_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+def validate_sync_payload(
+    entity_type: str,
+    entity_id: str,
+    payload: dict[str, Any],
+    image_limits: dict[str, int] | None = None,
+) -> dict[str, Any]:
     """Validates a sync payload against the allowlisted contract. Raises ValueError when invalid."""
     if entity_type not in _MODELS:
         raise ValueError(f"entity type '{entity_type}' is not synchronizable")
@@ -101,6 +109,17 @@ def validate_sync_payload(entity_type: str, entity_id: str, payload: dict[str, A
         return payload
     model = _MODELS[entity_type].model_validate(payload)
     dumped = model.model_dump(by_alias=True, mode="json")
+    if entity_type == "profile_settings":
+        from .profile_images import ProfileImageError, decode_data_url
+
+        limits = image_limits or {"avatar": 512 * 1024, "banner": 1024 * 1024}
+        for kind, field in (("avatar", "avatarImage"), ("banner", "bannerImage")):
+            value = dumped.get(field)
+            if isinstance(value, str):
+                try:
+                    decode_data_url(value, kind=kind, max_bytes=limits[kind])
+                except ProfileImageError as exc:
+                    raise ValueError(f"{field}: {exc}") from None
     # An item cannot write a record under a different identity than its envelope.
     if entity_type == "library_game" and dumped["game"]["id"] != entity_id:
         raise ValueError("game.id must match entityId")
