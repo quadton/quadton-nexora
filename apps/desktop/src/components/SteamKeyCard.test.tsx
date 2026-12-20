@@ -22,12 +22,13 @@ describe("SteamKeyCard", () => {
       </AppProvider>,
     );
 
-    expect(await screen.findByRole("heading", { name: "Add your Steam key (optional)" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Connect Steam for owned games (optional)" })).toBeInTheDocument();
     expect(screen.getByText(/Installed games already show in your Library\./)).toBeInTheDocument();
+    expect(screen.getByText(/without a Web API key or a public profile/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Dismiss Steam key card" }));
-    expect(screen.queryByRole("heading", { name: "Add your Steam key (optional)" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dismiss Steam card" }));
+    expect(screen.queryByRole("heading", { name: "Connect Steam for owned games (optional)" })).not.toBeInTheDocument();
     expect(localStorage.getItem(STEAM_CARD_DISMISSED_KEY)).toBe("1");
   });
 
@@ -41,7 +42,7 @@ describe("SteamKeyCard", () => {
         </Ready>
       </AppProvider>,
     );
-    await user.click(await screen.findByRole("button", { name: "Set up in Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Connect Steam in Settings" }));
     await waitFor(() => expect(window.location.hash).toBe("#/settings"));
   });
 
@@ -68,6 +69,6 @@ describe("SteamKeyCard", () => {
     );
     // Wait for the provider to load before asserting the card is absent.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.queryByRole("heading", { name: "Add your Steam key (optional)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Connect Steam for owned games (optional)" })).not.toBeInTheDocument();
   });
 });

@@ -292,6 +292,7 @@ impl PlatformAdapter for SteamAdapter {
                 platform_game_id: app_id.to_string(),
                 title,
                 playtime_minutes,
+                cover_url: None,
             });
         }
         Ok(owned)

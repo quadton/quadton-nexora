@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use serde::Deserialize;
@@ -26,6 +26,10 @@ use nexora_core::models::{BacklogStatus, LaunchMethod, Platform};
 use nexora_core::monitor::{SessionTracker, SystemProcessProbe, TRACKER_INTERVAL_SECONDS};
 use nexora_core::preferences::{DashboardWidget, ProfileImageKind, WishlistInput};
 use nexora_core::secrets::{KeyringSecretStore, SteamCredentialVault, SteamCredentials};
+use nexora_core::steam_web::{
+    keyring_steam_web_session_vault, mark_steam_disconnected, SteamWebSession, SteamWebSessionVault,
+    SteamWebSyncReport, WebviewCookie, STEAM_LOGIN_URL,
+};
 use nexora_core::sync::SyncEngine;
 use nexora_core::token_store::KeyringTokenStore;
 use nexora_core::NexoraCore;
@@ -36,6 +40,10 @@ const DATA_DIR_ENV: &str = "NEXORA_DATA_DIR";
 const BUILD_TIME_CLOUD_URL: Option<&str> = option_env!("NEXORA_CLOUD_URL");
 const DEVICE_NAME: &str = "Nexora Desktop";
 const STEAM_SECRET_ACCOUNT: &str = "steam-web-api";
+/// Label of the separate sign-in webview window. It is closed and cleared after cookie capture.
+const STEAM_SIGNIN_LABEL: &str = "steam-signin";
+/// The sign-in window waits at most five minutes for the user to finish Steam login or QR scan.
+const STEAM_SIGNIN_TIMEOUT: Duration = Duration::from_secs(300);
 
 struct AppState {
     core: NexoraCore,
@@ -45,6 +53,7 @@ struct AppState {
     cloud: Option<Arc<CloudContext>>,
     sync: Option<Arc<SyncEngine>>,
     steam_vault: SteamCredentialVault,
+    steam_session_vault: SteamWebSessionVault,
     cloud_error: Option<String>,
 }
 
@@ -385,6 +394,135 @@ fn connect_steam_ownership(
     Ok(report)
 }
 
+// ---------- Steam web sign-in (no Web API key, no public profile) ----------
+//
+// The user signs in inside a separate webview window that loads the real Steam login page
+// (QR sign-in or email/password plus Steam Guard). The shell only reads the session cookies
+// needed for the two read-only library requests, stores them in the OS credential store, clears
+// the webview browsing data, and closes the window. Steam requests run only from the Connect
+// and Refresh commands below: there is no background timer and no write action.
+
+fn read_steam_webview_cookies(window: &tauri::WebviewWindow) -> Vec<WebviewCookie> {
+    let mut cookies = Vec::new();
+    for url in ["https://store.steampowered.com/", "https://steamcommunity.com/"] {
+        let Ok(parsed) = url.parse::<tauri::Url>() else {
+            continue;
+        };
+        let Ok(found) = window.cookies_for_url(parsed) else {
+            continue;
+        };
+        for cookie in found {
+            cookies.push(WebviewCookie {
+                name: cookie.name().to_string(),
+                value: cookie.value().to_string(),
+                domain: cookie.domain().unwrap_or("").to_string(),
+                path: cookie.path().unwrap_or("/").to_string(),
+            });
+        }
+    }
+    cookies
+}
+
+fn open_steam_signin_window(app: &tauri::AppHandle) -> CoreResult<tauri::WebviewWindow> {
+    if let Some(existing) = app.get_webview_window(STEAM_SIGNIN_LABEL) {
+        let _ = existing.close();
+    }
+    let url: tauri::Url = STEAM_LOGIN_URL
+        .parse()
+        .map_err(|_| NexoraError::Auth("Steam sign-in URL is not valid.".into()))?;
+    tauri::webview::WebviewWindowBuilder::new(app, STEAM_SIGNIN_LABEL, tauri::WebviewUrl::External(url))
+        .title("Sign in to Steam · Quadton Nexora")
+        .inner_size(540.0, 780.0)
+        .min_inner_size(420.0, 620.0)
+        .center()
+        .build()
+        .map_err(|error| NexoraError::Auth(format!("Could not open the Steam sign-in window: {error}")))
+}
+
+/// Waits on a dedicated thread until Steam login cookies appear, the user closes the window, or
+/// the timeout ends. On Windows the cookie API must not run on the main thread or event handler.
+fn wait_for_steam_login(app: tauri::AppHandle, window: tauri::WebviewWindow) -> CoreResult<SteamWebSession> {
+    let deadline = Instant::now() + STEAM_SIGNIN_TIMEOUT;
+    loop {
+        if app.get_webview_window(STEAM_SIGNIN_LABEL).is_none() {
+            return Err(NexoraError::Auth(
+                "Steam sign-in was closed before it finished. Try again.".into(),
+            ));
+        }
+        let cookies = read_steam_webview_cookies(&window);
+        if let Ok(session) = SteamWebSession::from_cookies(&cookies) {
+            return Ok(session);
+        }
+        if Instant::now() >= deadline {
+            return Err(NexoraError::Auth("Steam sign-in timed out. Try again.".into()));
+        }
+        std::thread::sleep(Duration::from_millis(600));
+    }
+}
+
+/// Opens the Steam sign-in window, waits for login, saves the cookies in the OS credential store,
+/// and reads the owned Steam library once. Runs only on an explicit user action.
+#[tauri::command(async)]
+fn connect_steam_web(app: tauri::AppHandle, state: State<'_, AppState>) -> CoreResult<SteamWebSyncReport> {
+    let window = open_steam_signin_window(&app)?;
+    let (tx, rx) = mpsc::channel();
+    let app_for_wait = app.clone();
+    let window_for_wait = window.clone();
+    std::thread::Builder::new()
+        .name("nexora-steam-signin".into())
+        .spawn(move || {
+            let _ = tx.send(wait_for_steam_login(app_for_wait, window_for_wait));
+        })
+        .map_err(|error| NexoraError::Internal(format!("cannot start Steam sign-in waiter: {error}")))?;
+    let session = rx
+        .recv_timeout(STEAM_SIGNIN_TIMEOUT + Duration::from_secs(15))
+        .map_err(|_| NexoraError::Auth("Steam sign-in timed out. Try again.".into()))?;
+    // Remove Steam cookies from the webview store; from here on they live only in the OS vault.
+    let _ = window.clear_all_browsing_data();
+    let _ = window.close();
+    let session = session?;
+    state.steam_session_vault.save(&session)?;
+    match state.core.sync_steam_web_session(&session, Utc::now()) {
+        Ok(report) => {
+            refresh_catalog_best_effort(&state);
+            Ok(report)
+        }
+        Err(error) => {
+            if matches!(error, NexoraError::Auth(_)) {
+                let _ = state.steam_session_vault.clear();
+            }
+            Err(error)
+        }
+    }
+}
+
+/// Reads the Steam library again with the saved session. User-triggered only; no timer.
+#[tauri::command(async)]
+fn refresh_steam_web(state: State<'_, AppState>) -> CoreResult<SteamWebSyncReport> {
+    let session = state.steam_session_vault.load()?.ok_or_else(|| {
+        NexoraError::Auth("Steam is not connected. Sign in to Steam again.".into())
+    })?;
+    match state.core.sync_steam_web_session(&session, Utc::now()) {
+        Ok(report) => {
+            refresh_catalog_best_effort(&state);
+            Ok(report)
+        }
+        Err(error) => {
+            if matches!(error, NexoraError::Auth(_)) {
+                let _ = state.steam_session_vault.clear();
+            }
+            Err(error)
+        }
+    }
+}
+
+/// Deletes the Steam session cookies from the OS credential store. Local games stay.
+#[tauri::command]
+fn disconnect_steam(state: State<'_, AppState>) -> CoreResult<()> {
+    state.steam_session_vault.clear()?;
+    mark_steam_disconnected(&state.core.library, Utc::now())
+}
+
 #[tauri::command]
 fn add_manual_game(state: State<'_, AppState>, input: ManualGameInput) -> CoreResult<String> {
     state.core.library.add_manual_game(input, Utc::now())
@@ -638,6 +776,7 @@ fn initialize<R: tauri::Runtime>(
     };
     let steam_vault =
         SteamCredentialVault::new(Arc::new(KeyringSecretStore::new(STEAM_SECRET_ACCOUNT)));
+    let steam_session_vault = keyring_steam_web_session_vault();
     let tracker = Arc::new(Mutex::new(SessionTracker::new(
         core.playtime.clone(),
         Arc::new(SystemProcessProbe),
@@ -662,6 +801,7 @@ fn initialize<R: tauri::Runtime>(
         cloud,
         sync,
         steam_vault,
+        steam_session_vault,
         cloud_error,
     });
     Ok(())
@@ -692,6 +832,9 @@ pub fn run() {
             launch_game,
             scan_platform,
             connect_steam_ownership,
+            connect_steam_web,
+            refresh_steam_web,
+            disconnect_steam,
             add_manual_game,
             create_collection,
             set_collection_games,

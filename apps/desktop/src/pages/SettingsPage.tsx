@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, HardDrive, Info, KeyRound, LoaderCircle, LogO
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Avatar } from "../components/Avatar";
 import { Modal } from "../components/Modal";
+import { SteamConnectCard } from "../components/SteamConnectCard";
 import { SteamKeySetup } from "../components/SteamKeySetup";
 import { DemoBridge } from "../bridge/demoBridge";
 import { CAPABILITY_LABELS, PLATFORM_LABELS } from "../data/platforms";
@@ -331,11 +332,16 @@ export function SettingsPage() {
               <div>
                 <h2 className="panel-title" id="settings-steam">Steam</h2>
                 <p className="panel-sub">
-                  Optional second step. Installed Steam games show in your Library from the local scan without a key. A Steam Web API key only adds owned
-                  games and official Steam playtime.
+                  Connect Steam to add owned games without a Web API key and without a public profile. Installed Steam games show in your Library
+                  from the local scan. The Web API key below is an optional alternative.
                 </p>
               </div>
               <span className="badge badge-plum">Optional</span>
+            </div>
+            <SteamConnectCard />
+            <div className="settings-subsection">
+              <h3 className="panel-title panel-title-sm">Alternative: Steam Web API key</h3>
+              <p className="panel-sub">Optional second path. It needs a public profile and a Steam Web API key.</p>
             </div>
             <SteamKeySetup />
           </section>

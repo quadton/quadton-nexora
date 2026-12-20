@@ -14,6 +14,7 @@ import type {
   ProfileSettings,
   SaveLaunchProfileInput,
   ScanReport,
+  SteamWebSyncReport,
   SyncRunResult,
   WishlistItem,
   Platform,
@@ -81,6 +82,18 @@ export class TauriBridge {
 
   connectSteamOwnership(apiKey: string, steamId: string): Promise<OwnershipReport> {
     return this.call("connect_steam_ownership", { apiKey, steamId });
+  }
+
+  connectSteamWeb(): Promise<SteamWebSyncReport> {
+    return this.call("connect_steam_web");
+  }
+
+  refreshSteamWeb(): Promise<SteamWebSyncReport> {
+    return this.call("refresh_steam_web");
+  }
+
+  async disconnectSteam(): Promise<void> {
+    await this.call("disconnect_steam");
   }
 
   addManualGame(input: ManualGameInput): Promise<string> {

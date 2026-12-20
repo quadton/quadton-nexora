@@ -1871,6 +1871,37 @@
 
 /* Optional Steam key setup */
 
+.steam-connect {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.steam-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.steam-connect-hint {
+  margin-top: 0;
+}
+
+.steam-connect-error {
+  margin-top: 0;
+}
+
+.settings-subsection {
+  border-top: 1px solid var(--nx-border);
+  margin-top: 4px;
+  padding-top: 14px;
+}
+
+.panel-title-sm {
+  font-size: 14px;
+}
+
 .steam-steps {
   display: grid;
   gap: 8px;

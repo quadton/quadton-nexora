@@ -1,4 +1,4 @@
-import { KeyRound, X } from "lucide-react";
+import { Gamepad2, X } from "lucide-react";
 import { useState } from "react";
 import { useApp, useSnapshot } from "../state/AppContext";
 
@@ -12,7 +12,7 @@ function readDismissed(): boolean {
   }
 }
 
-/** Soft, dismissible reminder that a Steam key is optional. Hidden once a Steam account is connected. */
+/** Soft, dismissible reminder that connecting Steam is optional. Hidden once a Steam account is connected. */
 export function SteamKeyCard() {
   const snapshot = useSnapshot();
   const { navigate } = useApp();
@@ -31,27 +31,27 @@ export function SteamKeyCard() {
   };
 
   return (
-    <section className="panel panel-pad steam-key-card" aria-labelledby="steam-key-card-title">
+    <section className="panel panel-pad steam-key-card" aria-labelledby="steam-connect-card-title">
       <div className="widget-head">
         <div className="steam-key-card-copy">
           <span className="empty-icon steam-key-icon" aria-hidden="true">
-            <KeyRound size={17} />
+            <Gamepad2 size={17} />
           </span>
           <div>
-            <h2 className="panel-title" id="steam-key-card-title">
-              Add your Steam key (optional)
+            <h2 className="panel-title" id="steam-connect-card-title">
+              Connect Steam for owned games (optional)
             </h2>
             <p className="panel-sub">
-              Installed games already show in your Library. A Steam Web API key adds owned games and official Steam playtime. It is read-only and never
-              sees your Steam password.
+              Installed games already show in your Library. Connect Steam in Settings to add owned games and Steam playtime without a Web API key or a
+              public profile. Sign-in opens in its own window, is read-only, and stays on this PC.
             </p>
           </div>
         </div>
         <div className="steam-key-card-actions">
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate("settings")}>
-            Set up in Settings
+            Connect Steam in Settings
           </button>
-          <button type="button" className="icon-button" aria-label="Dismiss Steam key card" title="Dismiss" onClick={dismiss}>
+          <button type="button" className="icon-button" aria-label="Dismiss Steam card" title="Dismiss" onClick={dismiss}>
             <X size={15} aria-hidden="true" />
           </button>
         </div>

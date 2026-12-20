@@ -182,9 +182,9 @@ impl Library {
                     let already_exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM games WHERE id = ?1)", [&id], |row| row.get(0))?;
                     if !already_exists {
                         tx.execute(
-                            "INSERT INTO games (id, canonical_title, sort_title, genres, created_at, updated_at)
-                             VALUES (?1, ?2, ?3, '[]', ?4, ?4)",
-                            params![id, game.title.trim(), normalize_title(&game.title), timestamp],
+                            "INSERT INTO games (id, canonical_title, sort_title, genres, cover_url, created_at, updated_at)
+                             VALUES (?1, ?2, ?3, '[]', ?4, ?5, ?5)",
+                            params![id, game.title.trim(), normalize_title(&game.title), game.cover_url, timestamp],
                         )?;
                     }
                     tx.execute(
@@ -195,6 +195,13 @@ impl Library {
                     id
                 }
             };
+            if let Some(cover_url) = game.cover_url.as_deref().map(str::trim).filter(|url| !url.is_empty()) {
+                // Fill a missing cover only; richer local metadata is never overwritten.
+                tx.execute(
+                    "UPDATE games SET cover_url = COALESCE(cover_url, ?1) WHERE id = ?2",
+                    params![cover_url, game_id],
+                )?;
+            }
             let identity_id: String = tx.query_row(
                 "SELECT id FROM game_identities WHERE platform = ?1 AND platform_game_id = ?2",
                 params![platform.as_str(), game.platform_game_id],
@@ -223,6 +230,37 @@ impl Library {
         }
         tx.commit()?;
         Ok((account_id, linked))
+    }
+
+    /// Steam titles already in the local library, keyed by app ID. Used as the app-details cache.
+    pub fn steam_known_titles(&self) -> Result<BTreeMap<u32, String>> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT gi.platform_game_id, g.canonical_title
+             FROM game_identities gi JOIN games g ON g.id = gi.game_id
+             WHERE gi.platform = 'steam'",
+        )?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, title)| Some((id.trim().parse::<u32>().ok()?, title)))
+            .collect())
+    }
+
+    /// Sets the connection state of an existing platform account (for example `expired` or
+    /// `revoked`). It never creates accounts and never deletes local games or playtime.
+    pub fn set_platform_connection_state(&self, platform: Platform, state: &str, now: DateTime<Utc>) -> Result<()> {
+        if !matches!(state, "connected" | "expired" | "local_only" | "revoked") {
+            return Err(NexoraError::Validation(format!("unknown platform account state: {state}")));
+        }
+        let conn = self.db.lock()?;
+        conn.execute(
+            "UPDATE platform_accounts SET connection_state = ?1, updated_at = ?2 WHERE platform = ?3",
+            params![state, rfc3339(now), platform.as_str()],
+        )?;
+        Ok(())
     }
 
     /// Official playtime reported by platform APIs, kept separate from detected sessions.
@@ -963,7 +1001,7 @@ mod tests {
                 "76561198000000000",
                 "Player",
                 "steam_web_api_get_owned_games",
-                &[OwnedGame { platform_game_id: "620".into(), title: "Portal 2".into(), playtime_minutes: Some(10) }],
+                &[OwnedGame { platform_game_id: "620".into(), title: "Portal 2".into(), playtime_minutes: Some(10), cover_url: Some("https://cdn.example/620.jpg".into()) }],
                 now,
             )
             .unwrap();
@@ -972,7 +1010,13 @@ mod tests {
         assert_eq!(games.len(), 1);
         assert!(games[0].ownership_verified);
         assert!(!games[0].installed);
+        assert_eq!(games[0].cover_url.as_deref(), Some("https://cdn.example/620.jpg"));
+        assert_eq!(library.steam_known_titles().unwrap().get(&620).map(String::as_str), Some("Portal 2"));
         assert!(library.get_game(&games[0].id).unwrap().installations.is_empty());
+        library.set_platform_connection_state(Platform::Steam, "revoked", now).unwrap();
+        let accounts = library.platform_accounts().unwrap();
+        assert_eq!(accounts[0]["connectionState"], "revoked");
+        assert!(library.set_platform_connection_state(Platform::Steam, "bogus", now).is_err());
     }
 
     #[test]

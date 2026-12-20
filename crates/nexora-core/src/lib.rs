@@ -22,6 +22,7 @@ pub mod monitor;
 pub mod playtime;
 pub mod preferences;
 pub mod secrets;
+pub mod steam_web;
 pub mod sync;
 pub mod themes;
 pub mod token_store;
@@ -41,6 +42,7 @@ use crate::library::{ImportSummary, Library};
 use crate::models::{rfc3339, OwnershipReport, Platform, ScanReport};
 use crate::playtime::PlaytimeService;
 use crate::preferences::PreferencesService;
+use crate::steam_web::{sync_steam_web_library, SteamWebService, SteamWebSession, SteamWebSyncReport};
 use crate::themes::ThemeService;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -59,6 +61,8 @@ pub struct NexoraCore {
     pub extensions: ExtensionService,
     pub adapters: Arc<AdapterRegistry>,
     pub discovery: DiscoveryContext,
+    /// Steam web-session sync (user-triggered only; reads two pages with the signed-in session).
+    pub steam_web: SteamWebService,
 }
 
 impl NexoraCore {
@@ -88,6 +92,7 @@ impl NexoraCore {
             playtime,
             preferences: PreferencesService::new(db.clone()),
             adapters: Arc::new(AdapterRegistry::production()?),
+            steam_web: SteamWebService::production()?,
             db,
             discovery,
         })
@@ -140,6 +145,16 @@ impl NexoraCore {
             now,
         )?;
         Ok(OwnershipReport { platform, verified_owned: owned.len(), newly_linked })
+    }
+
+    /// Reads owned Steam games with the signed-in web session and saves them in the local library.
+    /// Call this only from an explicit user action (Connect or Refresh).
+    pub fn sync_steam_web_session(
+        &self,
+        session: &SteamWebSession,
+        now: DateTime<Utc>,
+    ) -> Result<SteamWebSyncReport> {
+        sync_steam_web_library(&self.library, &self.db, &self.steam_web, session, now)
     }
 }
 
@@ -214,6 +229,7 @@ mod tests {
                     platform_game_id: "440".into(),
                     title: "Team Fortress 2".into(),
                     playtime_minutes: Some(42),
+                    cover_url: None,
                 }],
                 Utc::now(),
             )
@@ -243,6 +259,7 @@ mod tests {
                     platform_game_id: "440".into(),
                     title: "Team Fortress 2".into(),
                     playtime_minutes: Some(321),
+                    cover_url: None,
                 }],
                 now,
             )

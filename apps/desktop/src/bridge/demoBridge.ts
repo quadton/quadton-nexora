@@ -33,6 +33,7 @@ import {
   type ProfileSettings,
   type SaveLaunchProfileInput,
   type ScanReport,
+  type SteamWebSyncReport,
   type SyncRunResult,
   type ThemeManifest,
   type ThemeView,
@@ -78,6 +79,8 @@ export interface DemoState {
   manualGames: ManualGameRecord[];
   launchProfiles: Record<string, LaunchProfile[]>;
   steamVerifiedIds: string[];
+  steamConnected: boolean;
+  steamLastSyncedAt: string | null;
   lastSyncAt: string | null;
   featuredGameId: string | null;
 }
@@ -302,6 +305,8 @@ export function createDemoState(now: Date = new Date()): DemoState {
       ],
     },
     steamVerifiedIds: seedAccount,
+    steamConnected: true,
+    steamLastSyncedAt: null,
     lastSyncAt: null,
     featuredGameId: "hollow-signal",
   };
@@ -318,6 +323,8 @@ function loadState(): DemoState {
     // Profiles saved before pictures existed have no image fields yet.
     parsed.profile.avatarDataUrl ??= null;
     parsed.profile.bannerDataUrl ??= null;
+    parsed.steamConnected ??= true;
+    parsed.steamLastSyncedAt ??= null;
     return parsed;
   } catch {
     return createDemoState();
@@ -462,15 +469,16 @@ function buildSnapshotFromState(state: DemoState, now: Date): AppSnapshot {
   const activeTheme = themes.find((theme) => theme.active) ?? themes[0];
   const account = state.signedOut ? null : { ...PREVIEW_ACCOUNT, displayName: state.profile.displayName };
   const steamVerified = ALL_GAME_SEEDS.filter((seed) => state.steamVerifiedIds.includes(seed.id)).length;
-  const platformAccounts = state.signedOut
+  const platformAccounts = state.signedOut || !state.steamConnected
     ? []
     : [
         {
           id: "preview-steam-account",
           platform: "steam" as const,
+          externalAccountId: "76561198000000000",
           displayName: "Preview Steam account",
           connectionState: "connected",
-          lastSyncedAt: agoIso(now, 1),
+          lastSyncedAt: state.steamLastSyncedAt ?? agoIso(now, 1),
           verifiedGames: steamVerified,
         },
       ];
@@ -744,6 +752,42 @@ export class DemoBridge {
     this.state.steamVerifiedIds = eligible.map((seed) => seed.id);
     this.persist();
     return { platform: "steam", verifiedOwned: eligible.length, newlyLinked: newly.length };
+  }
+
+  private previewSteamReport(): SteamWebSyncReport {
+    const steamGames = ALL_GAME_SEEDS.filter((seed) => seed.platforms.some((presence) => presence.platform === "steam"));
+    return {
+      accountId: "76561198000000000",
+      displayName: "Preview Steam account",
+      ownedGames: steamGames.length,
+      playtimeGames: steamGames.length,
+      syncedAt: this.now().toISOString(),
+      warnings: [],
+    };
+  }
+
+  async connectSteamWeb(): Promise<SteamWebSyncReport> {
+    this.state.steamConnected = true;
+    this.state.steamLastSyncedAt = this.now().toISOString();
+    this.state.steamVerifiedIds = ALL_GAME_SEEDS.filter((seed) => seed.platforms.some((presence) => presence.platform === "steam")).map((seed) => seed.id);
+    this.persist();
+    return this.previewSteamReport();
+  }
+
+  async refreshSteamWeb(): Promise<SteamWebSyncReport> {
+    if (!this.state.steamConnected || this.state.signedOut) {
+      throw new Error("Steam is not connected. Sign in to Steam again.");
+    }
+    this.state.steamLastSyncedAt = this.now().toISOString();
+    this.persist();
+    return this.previewSteamReport();
+  }
+
+  async disconnectSteam(): Promise<void> {
+    this.state.steamConnected = false;
+    this.state.steamLastSyncedAt = null;
+    this.state.steamVerifiedIds = [];
+    this.persist();
   }
 
   async addManualGame(input: ManualGameInput): Promise<string> {

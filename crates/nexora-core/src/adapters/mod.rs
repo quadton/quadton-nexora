@@ -84,6 +84,8 @@ pub struct OwnedGame {
     pub platform_game_id: String,
     pub title: String,
     pub playtime_minutes: Option<i64>,
+    /// Optional cover image URL from the platform. Never overwrites richer local metadata.
+    pub cover_url: Option<String>,
 }
 
 #[derive(Debug, Clone)]

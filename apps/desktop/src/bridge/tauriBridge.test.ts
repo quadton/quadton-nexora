@@ -48,6 +48,15 @@ describe("TauriBridge IPC seam", () => {
     await bridge.connectSteamOwnership("key", "76561198000000001");
     expect(invokeMock).toHaveBeenLastCalledWith("connect_steam_ownership", { apiKey: "key", steamId: "76561198000000001" });
 
+    await bridge.connectSteamWeb();
+    expect(invokeMock).toHaveBeenLastCalledWith("connect_steam_web", undefined);
+
+    await bridge.refreshSteamWeb();
+    expect(invokeMock).toHaveBeenLastCalledWith("refresh_steam_web", undefined);
+
+    await bridge.disconnectSteam();
+    expect(invokeMock).toHaveBeenLastCalledWith("disconnect_steam", undefined);
+
     await bridge.register("pilot@nexora.test", "longenoughpassword", "Pilot");
     expect(invokeMock).toHaveBeenLastCalledWith("register", { email: "pilot@nexora.test", password: "longenoughpassword", displayName: "Pilot" });
 

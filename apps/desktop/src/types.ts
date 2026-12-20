@@ -408,6 +408,15 @@ export interface OwnershipReport {
   newlyLinked: number;
 }
 
+export interface SteamWebSyncReport {
+  accountId: string;
+  displayName: string;
+  ownedGames: number;
+  playtimeGames: number;
+  syncedAt: string;
+  warnings?: string[];
+}
+
 export interface ActiveSession {
   gameId: string;
   startedAt: string;
