@@ -50,8 +50,9 @@ jobs:
         run: npm run tauri build
         env:
           CI: "true"
-          # Optional repository variable: https:// API base URL baked into the release build.
-          NEXORA_CLOUD_URL: ${{ vars.NEXORA_CLOUD_URL }}
+          # Build-time https:// API base URL. Uses the repository variable when set; otherwise the
+          # live public API. The URL is public, not a secret.
+          NEXORA_CLOUD_URL: ${{ vars.NEXORA_CLOUD_URL || 'https://quadton-nexora-api.vercel.app' }}
 
       - name: Stage installers and generate SHA256SUMS.txt
         shell: pwsh
@@ -112,6 +113,11 @@ jobs:
             'Quadton Nexora v0.1.0-alpha.1 - alpha preview'
             ''
             'This is an early alpha preview of the Quadton Nexora Windows desktop app.'
+            ''
+            'In this build:'
+            '- Optional profile picture and banner: pick an image in Settings, crop it in the app, and it is saved to your cloud profile and kept for offline use.'
+            '- Key-free first launch: the app opens to your local library with no account and no Steam key. An account and a Steam key are optional.'
+            '- Signing in connects to the live cloud API at https://quadton-nexora-api.vercel.app (HTTPS). Cloud sync and friends are optional.'
             ''
             '- Alpha preview: features may be incomplete and change without notice.'
             '- Unsigned installers: Windows SmartScreen will warn when you run them. Choose "More info" > "Run anyway" only if you trust this source.'

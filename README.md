@@ -41,7 +41,7 @@ docs/                  Architecture, database, API, development, security, and c
 
 ### Not implemented
 
-- Native Windows build, installers, code signing, auto-updater, and installer-level default cloud URL (set `NEXORA_CLOUD_URL` at runtime; defaults to `http://127.0.0.1:8000`).
+- Windows installers are built in GitHub Actions and are unsigned (no code signing or auto-updater). The workflow bakes in `NEXORA_CLOUD_URL` from the repository variable when set, otherwise the live API `https://quadton-nexora-api.vercel.app`; a runtime `NEXORA_CLOUD_URL` overrides it.
 - React + TypeScript UI-extension SDK package and shared API-contract package (`packages/extension-sdk`, `packages/contracts`). The extension runtime and a WAT sample extension exist in Rust, but no extensions are bundled or installable through the desktop UI yet.
 - Compiled `extension.wasm` sample. The runtime accepts WAT/WebAssembly and the bundled `extensions/playtime-pulse/extension.wat` is validated by Rust tests.
 - Community repository browsing, friend requests/accept in the client, real price history/regional pricing, object storage for artwork/backups, and achievement synchronization from platforms. These screens state their limits in the UI.

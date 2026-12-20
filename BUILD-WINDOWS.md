@@ -82,7 +82,7 @@ $env:NEXORA_CLOUD_URL = "https://your-nexora-api.example"
 npm run tauri build
 ```
 
-The URL must start with `https://`. A release build without `NEXORA_CLOUD_URL` reports that the cloud URL is not configured instead of falling back to a local address. In GitHub Actions, set the repository variable `NEXORA_CLOUD_URL`; the Windows build workflow passes it to the build. You can still override the URL at runtime with the `NEXORA_CLOUD_URL` environment variable, for example:
+The URL must start with `https://`. A release build without `NEXORA_CLOUD_URL` reports that the cloud URL is not configured instead of falling back to a local address. In GitHub Actions, the Windows build workflow uses the repository variable `NEXORA_CLOUD_URL` when it is set, and otherwise the live API `https://quadton-nexora-api.vercel.app`. You can still override the URL at runtime with the `NEXORA_CLOUD_URL` environment variable, for example:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("NEXORA_CLOUD_URL", "https://your-nexora-api.example", "User")

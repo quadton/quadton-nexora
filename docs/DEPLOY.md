@@ -101,7 +101,7 @@ $env:NEXORA_CLOUD_URL = "https://<your-project>.vercel.app"
 npm run tauri build
 ```
 
-In GitHub Actions, set the repository variable `NEXORA_CLOUD_URL` to `https://<your-project>.vercel.app`; the Windows build workflow passes it to the Tauri build. You can still override the URL at runtime with the `NEXORA_CLOUD_URL` environment variable (for example while testing):
+In GitHub Actions, the Windows build workflow bakes in the repository variable `NEXORA_CLOUD_URL` when you set it, and otherwise the live API `https://quadton-nexora-api.vercel.app`. Set the variable only when the build must use a different `https://` API URL. You can still override the URL at runtime with the `NEXORA_CLOUD_URL` environment variable (for example while testing):
 
 ```powershell
 [Environment]::SetEnvironmentVariable("NEXORA_CLOUD_URL", "https://<your-project>.vercel.app", "User")
