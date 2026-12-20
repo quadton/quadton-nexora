@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'self'; form-action 'none'">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#141419" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f5f3f9" media="(prefers-color-scheme: light)">
+    <title>Privacy Policy — Quadton Nexora</title>
+    <meta name="description" content="What Quadton Nexora keeps on your device, what the optional cloud service receives if you create an account, and how to delete your data.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/site.css">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Quadton Nexora">
+    <meta property="og:title" content="Privacy Policy — Quadton Nexora">
+    <meta property="og:description" content="What Quadton Nexora keeps on your device, what the optional cloud service receives if you create an account, and how to delete your data.">
+    <meta property="og:image" content="/assets/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Quadton Nexora feather logo and wordmark on a dark purple background">
+    <meta name="twitter:card" content="summary_large_image">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container nav">
+        <a class="brand" href="/" aria-label="Quadton Nexora home">
+          <img class="brand-icon" src="/assets/branding/nexora-app-icon.svg" width="36" height="36" alt="">
+          <img class="brand-word theme-dark-only" src="/assets/branding/nexora-wordmark.svg" width="456" height="160" alt="">
+          <img class="brand-word theme-light-only" src="/assets/branding/nexora-wordmark-on-light.svg" width="456" height="160" alt="">
+        </a>
+        <nav class="nav-links" aria-label="Main">
+          <a href="/#features">Features</a>
+          <a href="/#download">Download</a>
+          <a href="https://github.com/quadton/quadton-nexora" target="_blank" rel="noopener noreferrer">
+            GitHub
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+          </a>
+        </nav>
+        <a class="btn btn-primary btn-sm nav-cta" href="/#download">Download</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <article class="legal">
+        <div class="container legal-wrap">
+          <a class="back-link" href="/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            Back to home
+          </a>
+          <h1>Privacy Policy</h1>
+          <p class="legal-meta">Last updated: December 20, 2026</p>
+          <p class="legal-intro">
+            This policy explains what Quadton Nexora keeps on your PC and what the optional cloud service receives. Short version: the app works offline, and nothing is sent to the cloud unless you create an account.
+          </p>
+
+          <section class="legal-section">
+            <h2>What stays on your device</h2>
+            <ul>
+              <li><strong>Your library:</strong> the games Nexora finds on your PC or that you add, plus your backlog, collections, wishlist and notes.</li>
+              <li><strong>Playtime:</strong> when games run and for how long, tracked on your PC.</li>
+              <li><strong>Settings:</strong> themes, preferences, and any profile picture, banner or bio you pick while signed out.</li>
+              <li><strong>Steam Web API key (optional):</strong> saved in Windows Credential Manager, not in the local database or logs. Nexora never asks for your Steam password.</li>
+              <li><strong>Sign-in tokens:</strong> saved in Windows Credential Manager when you choose to sign in.</li>
+            </ul>
+          </section>
+
+          <section class="legal-section">
+            <h2>What the cloud receives only if you create an account</h2>
+            <p>Signing in is optional. If you create an account, the Nexora cloud API stores:</p>
+            <ul>
+              <li>your email address;</li>
+              <li>your password, stored only as a one-way hash (never as plain text);</li>
+              <li>your display name and bio;</li>
+              <li>your profile picture and banner, if you add them;</li>
+              <li>your synced library and playtime records;</li>
+              <li>your friends list and friend requests;</li>
+              <li>basic device details, such as device name and platform, used for sign-in sessions and sync.</li>
+            </ul>
+            <p>The cloud API runs on Vercel with a Supabase PostgreSQL database. Like most online services, the hosting providers process basic request information such as your IP address to deliver the service and enforce rate limits. Passwords are hashed, and traffic to the cloud API uses HTTPS.</p>
+          </section>
+
+          <section class="legal-section">
+            <h2>Friends and sharing</h2>
+            <p>New profiles are friends-only with every sharing switch off. Friends can see only the sections you choose to share, such as playtime, achievements, activity or collections. You can set your profile to private, friends-only or public, or hide a section, at any time. Nexora does not post to other social networks.</p>
+          </section>
+
+          <section class="legal-section">
+            <h2>What we do not do</h2>
+            <ul>
+              <li>No ads.</li>
+              <li>No analytics and no third-party trackers.</li>
+              <li>No selling or renting of your data.</li>
+              <li>No collecting of data from your device when you use the app without an account.</li>
+            </ul>
+          </section>
+
+          <section class="legal-section">
+            <h2>How to delete your account or data</h2>
+            <p>You can remove local data at any time by deleting the app's local data folder on your PC.</p>
+            <p>To delete your cloud account or cloud data, open an issue on <a href="https://github.com/quadton/quadton-nexora/issues" target="_blank" rel="noopener noreferrer">GitHub</a> or message the owner on Discord (<a href="https://discord.com/users/1353160030257549372" target="_blank" rel="noopener noreferrer">Genesis26.</a>, username <span class="mono">genesispcbuilder26</span>). Say what you want deleted: the whole account, or specific data. The owner will delete the account and the cloud data linked to it.</p>
+          </section>
+
+          <section class="legal-section">
+            <h2>Changes to this policy</h2>
+            <p>This policy may be updated as the app changes. The updated version will be posted on this page with a new date.</p>
+          </section>
+
+          <section class="legal-section">
+            <h2>Contact</h2>
+            <p>Privacy questions? Open an issue on <a href="https://github.com/quadton/quadton-nexora/issues" target="_blank" rel="noopener noreferrer">GitHub</a> or message the owner on Discord (<a href="https://discord.com/users/1353160030257549372" target="_blank" rel="noopener noreferrer">Genesis26.</a>).</p>
+          </section>
+
+          <div class="legal-footer-nav">
+            <a class="back-link" href="/">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+              Back to home
+            </a>
+            <div class="legal-other">
+              <a class="pill-link" href="/terms">Terms of Service</a>
+            </div>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/" aria-label="Quadton Nexora home">
+              <img class="brand-icon" src="/assets/branding/nexora-app-icon.svg" width="36" height="36" alt="">
+              <img class="brand-word theme-dark-only" src="/assets/branding/nexora-wordmark.svg" width="456" height="160" alt="">
+              <img class="brand-word theme-light-only" src="/assets/branding/nexora-wordmark-on-light.svg" width="456" height="160" alt="">
+            </a>
+            <p>A free, open source, local-first desktop game library for Windows x64. Your games stay on your PC; the cloud is optional.</p>
+          </div>
+          <nav class="footer-col" aria-label="Product">
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/#download">Download</a></li>
+              <li><a href="/#features">Features</a></li>
+              <li><a href="https://github.com/quadton/quadton-nexora/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+              <li><a href="https://github.com/quadton/quadton-nexora" target="_blank" rel="noopener noreferrer">Source on GitHub</a></li>
+              <li><a href="https://github.com/quadton/quadton-nexora/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Community">
+            <h2>Community</h2>
+            <ul>
+              <li><a href="https://github.com/genesis26s" target="_blank" rel="noopener noreferrer">Owner on GitHub — genesis26s</a></li>
+              <li><a href="https://discord.com/users/1353160030257549372" target="_blank" rel="noopener noreferrer">Discord — Genesis26.</a></li>
+              <li class="footer-text">Discord username: <span class="mono">genesispcbuilder26</span></li>
+              <li><a href="https://github.com/quadton/quadton-nexora/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Legal">
+            <h2>Legal</h2>
+            <ul>
+              <li><a href="/terms">Terms of Service</a></li>
+              <li><a href="/privacy">Privacy Policy</a></li>
+            </ul>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <p>© 2026 QUADTON. Quadton Nexora is free and open source software under the MIT License.</p>
+          <p>Steam, Epic Games and GOG are trademarks of their respective owners. Nexora is not affiliated with them.</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

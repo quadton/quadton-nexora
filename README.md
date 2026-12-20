@@ -17,7 +17,8 @@ services/cloud/        FastAPI + SQLAlchemy + Alembic + PostgreSQL cloud monolit
 packages/themes/       Built-in theme manifests and JSON Schema
 extensions/            Sample sandboxed extension (playtime-pulse)
 assets/branding/       Vector feather logo variants, wordmarks, exported PNGs
-scripts/               Brand asset generator
+site/                  Official static website (landing, downloads, terms, privacy); see docs/SITE.md
+scripts/               Brand asset generator and local website preview server
 docs/                  Architecture, database, API, development, security, and contribution guides
 ```
 
