@@ -344,17 +344,19 @@ fn connect_steam_ownership(
 ) -> CoreResult<nexora_core::models::OwnershipReport> {
     let steam_id = steam_id.trim().to_string();
     if steam_id.is_empty() {
-        return Err(NexoraError::Validation("Enter your SteamID64.".into()));
+        return Err(NexoraError::Validation(
+            "Enter your SteamID64. It is the long number in your Steam profile link.".into(),
+        ));
     }
     let credentials = if api_key.trim().is_empty() {
         let stored = state.steam_vault.load()?.ok_or_else(|| {
             NexoraError::Validation(
-                "Enter your Steam Web API key. It is saved in Windows Credential Manager after the first successful check.".into(),
+                "Enter your Steam Web API key to connect owned games. Installed games work without a key.".into(),
             )
         })?;
         if stored.steam_id != steam_id {
             return Err(NexoraError::Validation(
-                "This SteamID64 does not match the saved Steam credentials. Enter the Web API key to verify again.".into(),
+                "This SteamID64 does not match the saved Steam credentials. Enter the Web API key again to verify this account.".into(),
             ));
         }
         stored

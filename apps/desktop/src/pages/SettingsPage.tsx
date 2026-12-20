@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, HardDrive, Info, KeyRound, LoaderCircle, LogOut, Minus, Palette, RefreshCw, RotateCcw, Save, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Modal } from "../components/Modal";
+import { SteamKeySetup } from "../components/SteamKeySetup";
 import { DemoBridge } from "../bridge/demoBridge";
 import { CAPABILITY_LABELS, PLATFORM_LABELS } from "../data/platforms";
 import { formatDate, formatRelative, initials } from "../lib/format";
@@ -17,7 +18,7 @@ function levelIcon(level: CapabilityLevel, label: string) {
 
 const LEVEL_LABEL: Record<CapabilityLevel, string> = {
   supported: "Supported",
-  requires_credentials: "Needs credentials",
+  requires_credentials: "Optional credentials",
   unavailable: "Not available",
 };
 
@@ -65,7 +66,7 @@ function PlatformMatrix({ platforms }: { platforms: PlatformDescriptor[] }) {
 
 export function SettingsPage() {
   const snapshot = useSnapshot();
-  const { bridge, run, refresh, toast, navigate } = useApp();
+  const { bridge, run, refresh, toast, navigate, openAuth } = useApp();
   const [name, setName] = useState(snapshot.profile.displayName);
   const [bio, setBio] = useState(snapshot.profile.bio);
   const [avatarColor, setAvatarColor] = useState(snapshot.profile.avatarColor);
@@ -154,9 +155,26 @@ export function SettingsPage() {
             <div className="widget-head">
               <div>
                 <h2 className="panel-title" id="settings-account">Account</h2>
-                <p className="panel-sub">Signed in as {snapshot.account?.email ?? "a local profile"}. Display name and bio sync with your profile settings.</p>
+                <p className="panel-sub">
+                  {snapshot.account
+                    ? `Signed in as ${snapshot.account.email}. Display name and bio sync with your profile settings.`
+                    : "Local profile on this PC. Cloud sign-in is optional; Nexora works without an account."}
+                </p>
               </div>
+              {!snapshot.account ? <span className="badge badge-plum">Optional</span> : null}
             </div>
+            {!snapshot.account ? (
+              <div className="callout" style={{ marginBottom: 14 }}>
+                <Info size={15} aria-hidden="true" />
+                <span>
+                  <strong>No account needed.</strong> Your library, backlog, and detected playtime stay on this PC.{" "}
+                  <button type="button" className="text-link" onClick={openAuth}>
+                    Sign in or create an account
+                  </button>{" "}
+                  only if you want cloud sync.
+                </span>
+              </div>
+            ) : null}
             <form className="account-form" onSubmit={saveProfile}>
               <div className="account-avatar-row">
                 <span className="avatar avatar-lg" style={{ background: avatarColor }} aria-hidden="true">{initials(name || snapshot.profile.displayName)}</span>
@@ -174,11 +192,18 @@ export function SettingsPage() {
                   <label className="field-label" htmlFor="settings-name">Display name</label>
                   <input id="settings-name" className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} disabled={savingProfile} />
                 </div>
-                <div>
-                  <label className="field-label" htmlFor="settings-email">Email</label>
-                  <input id="settings-email" className="input" value={snapshot.account?.email ?? ""} readOnly disabled aria-describedby="settings-email-hint" />
-                  <p className="field-hint" id="settings-email-hint">Email changes are handled by account management on the cloud service.</p>
-                </div>
+                {snapshot.account ? (
+                  <div>
+                    <label className="field-label" htmlFor="settings-email">Email</label>
+                    <input id="settings-email" className="input" value={snapshot.account.email} readOnly disabled aria-describedby="settings-email-hint" />
+                    <p className="field-hint" id="settings-email-hint">Email changes are handled by account management on the cloud service.</p>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="field-label">Cloud account</span>
+                    <p className="field-hint" style={{ marginTop: 8 }}>Not signed in. Cloud sync is optional.</p>
+                  </div>
+                )}
               </div>
               <div>
                 <label className="field-label" htmlFor="settings-bio">Bio <span className="faint">({bio.length}/280)</span></label>
@@ -192,11 +217,27 @@ export function SettingsPage() {
                   {savingProfile ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
                   Save profile
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => void run(() => bridge.logout(), { success: "Signed out. Your cached library stays on this device." })}>
-                  <LogOut size={15} aria-hidden="true" /> Sign out
-                </button>
+                {snapshot.account ? (
+                  <button type="button" className="btn btn-ghost" onClick={() => void run(() => bridge.logout(), { success: "Signed out. Your cached library stays on this device." })}>
+                    <LogOut size={15} aria-hidden="true" /> Sign out
+                  </button>
+                ) : null}
               </div>
             </form>
+          </section>
+
+          <section className="panel panel-pad" aria-labelledby="settings-steam">
+            <div className="widget-head">
+              <div>
+                <h2 className="panel-title" id="settings-steam">Steam</h2>
+                <p className="panel-sub">
+                  Optional second step. Installed Steam games show in your Library from the local scan without a key. A Steam Web API key only adds owned
+                  games and official Steam playtime.
+                </p>
+              </div>
+              <span className="badge badge-plum">Optional</span>
+            </div>
+            <SteamKeySetup />
           </section>
 
           <section className="panel panel-pad" aria-labelledby="settings-appearance">
@@ -273,7 +314,7 @@ export function SettingsPage() {
             </div>
             <div className="matrix-legend" aria-hidden="true">
               <span><CircleCheck size={15} className="cap-icon supported" /> Supported</span>
-              <span><KeyRound size={15} className="cap-icon credentials" /> Needs credentials</span>
+              <span><KeyRound size={15} className="cap-icon credentials" /> Optional credentials</span>
               <span><Minus size={15} className="cap-icon unavailable" /> Not available</span>
             </div>
             <PlatformMatrix platforms={snapshot.platforms} />

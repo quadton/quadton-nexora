@@ -6,9 +6,10 @@ interface AuthScreenProps {
   bridge: NexoraBridge;
   mode: "desktop" | "preview";
   onDone: () => Promise<void> | void;
+  onCancel?: () => void;
 }
 
-export function AuthScreen({ bridge, mode, onDone }: AuthScreenProps) {
+export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) {
   const [tab, setTab] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -86,6 +87,11 @@ export function AuthScreen({ bridge, mode, onDone }: AuthScreenProps) {
 
       <section className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-card">
+          {onCancel ? (
+            <button type="button" className="section-link auth-back" onClick={onCancel}>
+              Back to library
+            </button>
+          ) : null}
           <div className="auth-tabs" role="tablist" aria-label="Account">
             <button type="button" role="tab" aria-selected={tab === "login"} onClick={() => switchTab("login")} className={tab === "login" ? "active" : ""}>
               Sign in
@@ -95,7 +101,11 @@ export function AuthScreen({ bridge, mode, onDone }: AuthScreenProps) {
             </button>
           </div>
           <h2 id="auth-title">{tab === "login" ? "Welcome back" : "Start your library"}</h2>
-          <p className="auth-sub">{tab === "login" ? "Sign in to sync your library across devices." : "One account keeps your library, backlog, and themes together."}</p>
+          <p className="auth-sub">
+            {tab === "login"
+              ? "Sign in to sync your library across devices. Cloud sign-in is optional; your local library works without it."
+              : "One account keeps your library, backlog, and themes together across devices. It is optional."}
+          </p>
 
           <form className="form-stack" onSubmit={submit} noValidate>
             {tab === "register" ? (

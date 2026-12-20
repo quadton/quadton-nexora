@@ -122,11 +122,17 @@ describe("DemoBridge launching and detection", () => {
     await expect(bridge.scanPlatform("xbox")).rejects.toThrow();
   });
 
-  it("validates Steam ownership linking input", async () => {
+  it("validates Steam ownership linking input and keeps the key optional in wording", async () => {
     const { bridge } = makeBridge();
-    await expect(bridge.connectSteamOwnership("key", "123")).rejects.toThrow(/17-digit/);
-    await expect(bridge.connectSteamOwnership("", "76561198000000000")).rejects.toThrow(/both/);
-    const report = await bridge.connectSteamOwnership("preview-key", "76561198000000000");
+    const key = "0123456789ABCDEF0123456789ABCDEF";
+    await expect(bridge.connectSteamOwnership(key, "123")).rejects.toThrow(/17-digit/);
+    await expect(bridge.connectSteamOwnership(key, "12345678901234567")).rejects.toThrow(/starts with 7656119/);
+    await expect(bridge.connectSteamOwnership("", "76561198000000000")).rejects.toThrow(/Installed games work without a key/);
+    await expect(bridge.connectSteamOwnership("preview-key", "76561198000000000")).rejects.toThrow(/32 letters and numbers/);
+    // Scanning local installs works with no key at all.
+    const scan = await bridge.scanPlatform("steam");
+    expect(scan.installations).toBeGreaterThan(0);
+    const report = await bridge.connectSteamOwnership(key, "76561198000000000");
     expect(report.platform).toBe("steam");
     expect(report.verifiedOwned).toBeGreaterThan(0);
   });

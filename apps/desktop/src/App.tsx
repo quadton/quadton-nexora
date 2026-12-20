@@ -36,19 +36,28 @@ function ErrorScreen() {
   );
 }
 
-function Root() {
-  const { status, snapshot, bridge, refresh } = useApp();
+export function Root() {
+  const { status, snapshot, bridge, refresh, authOpen, closeAuth } = useApp();
   let content: ReactNode;
   if (status === "loading") content = <BootScreen />;
   else if (status === "error" || !snapshot) content = <ErrorScreen />;
-  else if (!snapshot.account) {
+  else if (authOpen) {
     content = (
       <>
-        <AuthScreen bridge={bridge} mode={snapshot.mode} onDone={refresh} />
+        <AuthScreen
+          bridge={bridge}
+          mode={snapshot.mode}
+          onDone={async () => {
+            await refresh();
+            closeAuth();
+          }}
+          onCancel={closeAuth}
+        />
         <Toaster />
       </>
     );
   } else {
+    // No account gate: a local profile opens the full app on first launch.
     content = <AppShell />;
   }
   const background = snapshot?.appearance.background ?? "ambient";

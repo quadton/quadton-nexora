@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GameArtwork } from "../components/GameArtwork";
+import { SteamKeyCard } from "../components/SteamKeyCard";
 import { BACKLOG_LABELS, type AppearanceSettings, type DashboardWidgetId, type ExtensionRunResult, type GameSummary, type PlaytimeReport } from "../types";
 import { formatDecimalHours, formatPlaytime, formatRelative, percent } from "../lib/format";
 import { addUtcDays, dayKeyUtc, formatDateFromDay, formatWeekday, startOfUtcDay } from "../lib/format";
@@ -377,7 +378,7 @@ export function DashboardPage() {
             <div className="dash-hero-content">
               <span className="badge badge-plum">Your library</span>
               <h2 className="dash-hero-title">Start with the games you already own.</h2>
-              <p className="dash-hero-desc">Scan a platform or add a game by hand. Nexora keeps ownership, installations, and metadata separate from the start.</p>
+              <p className="dash-hero-desc">Installed games appear from the local scan on this PC. A Steam key is optional. Nexora keeps ownership, installations, and metadata separate from the start.</p>
               <div className="dash-hero-actions">
                 <button type="button" className="btn btn-primary btn-lg" onClick={() => navigate("library")}>Open library</button>
               </div>
@@ -471,13 +472,21 @@ export function DashboardPage() {
             </div>
             <button type="button" className="section-link" onClick={() => navigate("library")}>Browse all {snapshot.games.length}</button>
           </div>
-          <div className="shelf" role="list">
-            {recentlyAdded.map((game) => (
-              <div role="listitem" key={game.id}>
-                <ShelfCard game={game} meta={`Added ${formatRelative(game.createdAt)}`} onOpen={openGame} onLaunch={(item) => void launch(item)} launching={launchingId === game.id} />
-              </div>
-            ))}
-          </div>
+          {recentlyAdded.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon"><ListChecks size={20} aria-hidden="true" /></div>
+              <h3>No games yet</h3>
+              <p>Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime.</p>
+            </div>
+          ) : (
+            <div className="shelf" role="list">
+              {recentlyAdded.map((game) => (
+                <div role="listitem" key={game.id}>
+                  <ShelfCard game={game} meta={`Added ${formatRelative(game.createdAt)}`} onOpen={openGame} onLaunch={(item) => void launch(item)} launching={launchingId === game.id} />
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       );
     }
@@ -525,6 +534,8 @@ export function DashboardPage() {
           </button>
         </div>
       </header>
+
+      <SteamKeyCard />
 
       {customizing ? (
         <section className="panel customize-panel" id="dashboard-customize" aria-label="Customize dashboard">

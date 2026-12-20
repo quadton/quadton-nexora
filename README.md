@@ -27,16 +27,16 @@ docs/                  Architecture, database, API, development, security, and c
 
 | Area | What was verified | Evidence |
 | --- | --- | --- |
-| Rust core (`nexora-core`) | SQLite migrations (incl. separate official platform playtime), library and ownership separation, launcher command building, session tracker, playtime aggregation, sync outbox/conflict rules, profile/preferences/wishlist, keychain credential vault seam, catalog cache, theme validation, extension runtime limits | `cargo test -p nexora-core -- --test-threads=1` → **79 passed** |
+| Rust core (`nexora-core`) | SQLite migrations (incl. separate official platform playtime), library and ownership separation, launcher command building, session tracker, playtime aggregation, sync outbox/conflict rules, profile/preferences/wishlist, keychain credential vault seam, catalog cache, theme validation, extension runtime limits | `cargo test -p nexora-core -- --test-threads=1` → **85 passed** |
 | Cloud API (`services/cloud`) | Auth, device sessions, sync push/pull, social privacy, discovery, registry, migrations | `pytest -q` → **26 passed, 4 warnings** (SQLite test database) |
-| Web client | All nine pages, auth, command palette, dialogs, theme switching, light/dark modes, responsive layout at 390 / 820 / 1440 px | `tsc --noEmit` clean; `vitest run` → **68 passed** in 9 files; `vite build` succeeds; browser pass in dark and light themes |
+| Web client | All nine pages, auth, command palette, dialogs, theme switching, light/dark modes, responsive layout at 390 / 820 / 1440 px | `tsc --noEmit` clean; `vitest run` → **85 passed** in 14 files; `vite build` succeeds; no-key first-launch and optional Steam key flow covered by tests |
 | Brand | Rebuilt feather logo (plum + acid lime on dark) with SVG app icon, small icon, monochrome light/dark, on-dark/on-light tiles, vector NEXORA wordmark, PNG exports, and Windows `.ico`/`.icns` icons | `assets/branding/`, `apps/desktop/public/branding/`, `apps/desktop/src-tauri/icons/`; `node scripts/generate-brand-assets.mjs`; `npx tauri icon` |
 | Backend live process | Not verified. Only the test client against the test database ran. | — |
 
 ### Implemented but **not compiled or verified here**
 
-- **Tauri 2 shell** (`apps/desktop/src-tauri`): wired with `tauri.conf.json`, a minimal `core:default` capability for the `main` window, 30 explicit IPC commands (including `get_active_session`) that call `nexora-core`, a background process-monitor thread, a keychain-backed Steam Web API key vault, and Windows Credential Manager cloud tokens. The React app selects `TauriBridge` when `window.__TAURI_INTERNALS__` exists and uses `DemoBridge` only in the browser preview (labeled **Preview build**). Cross-checked against cached Tauri 2.13.1 / tauri-macros 2.8.1 sources and the CLI config schema. **The shell has not been compiled**: a native build needs GTK/WebKit/DBus development libraries (`glib-2.0.pc`, `webkit2gtk-4.1`, `libdbus-1-dev`) unavailable in this Linux container. See [BUILD-WINDOWS.md](BUILD-WINDOWS.md).
-- **Platform integrations**: Steam has real local manifest parsing (`libraryfolders.vdf`, `appmanifest_*.acf`) and an official `IPlayerService/GetOwnedGames` client; Epic/GOG have local detection adapters. These were exercised with fixtures only, never with real installed games or live platform accounts. Xbox, Ubisoft Connect, EA app, and Battle.net use an honest `UnavailableAdapter`.
+- **Tauri 2 shell** (`apps/desktop/src-tauri`): wired with `tauri.conf.json`, a minimal `core:default` capability for the `main` window, 30 explicit IPC commands (including `get_active_session`) that call `nexora-core`, a background process-monitor thread, an optional keychain-backed Steam Web API key vault, and Windows Credential Manager cloud tokens. First launch has no account or key gate; cloud sign-in and the Steam key are optional in Settings. The React app selects `TauriBridge` when `window.__TAURI_INTERNALS__` exists and uses `DemoBridge` only in the browser preview (labeled **Preview build**). Cross-checked against cached Tauri 2.13.1 / tauri-macros 2.8.1 sources and the CLI config schema. **The shell has not been compiled**: a native build needs GTK/WebKit/DBus development libraries (`glib-2.0.pc`, `webkit2gtk-4.1`, `libdbus-1-dev`) unavailable in this Linux container. See [BUILD-WINDOWS.md](BUILD-WINDOWS.md).
+- **Platform integrations**: Steam has real local manifest parsing (`libraryfolders.vdf`, `appmanifest_*.acf`) that needs no key, plus an optional official `IPlayerService/GetOwnedGames` client for owned games and official playtime; Epic/GOG have local detection adapters. These were exercised with fixtures only, never with real installed games or live platform accounts. Xbox, Ubisoft Connect, EA app, and Battle.net use an honest `UnavailableAdapter`. No store offers a public third-party OAuth login for library access, so none is shown or simulated.
 - **Cloud runtime**: PostgreSQL 17 and the Docker images were not started here. The cloud test suite uses SQLite. Real JWT/refresh-token flows and sync between two devices were not exercised over a network.
 
 ### Not implemented
@@ -47,6 +47,13 @@ docs/                  Architecture, database, API, development, security, and c
 - Community repository browsing, friend requests/accept in the client, real price history/regional pricing, object storage for artwork/backups, and achievement synchronization from platforms. These screens state their limits in the UI.
 - Personal backlog goals and backup/restore UI (database backup exists in Rust core as `Database::backup_to`).
 - Performance benchmarks on real Windows, Linux, and macOS machines. No performance claims are made.
+
+## First run and the optional Steam key
+
+- **No gate on first launch.** The desktop app opens to a local profile with no cloud account, no Steam key, and no blocking dialog. On launch it scans local Steam, Epic Games, and GOG installs once so installed titles appear in the Library. If nothing is found, the empty state says: “Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime.”
+- **Cloud sign-in is optional.** It is available in **Settings → Account** only for sync and the discovery catalog. Local SQLite stays authoritative and works offline.
+- **Steam Web API key is optional.** Without it, Nexora shows installed Steam games, launching, and detected playtime. A key adds owned-but-not-installed Steam games and official Steam playtime (`playtime_forever`). The short 3-step guide lives in **Settings → Steam** and in a dismissible Dashboard card: get a key at `https://steamcommunity.com/dev/apikey` (domain `localhost`), find the SteamID64 in the Steam profile link or at `steamidfinder.com`, then paste and connect. The key is read-only, never asks for a Steam password, and is saved only in Windows Credential Manager (`com.quadton.nexora` / `steam-web-api`) after Steam accepts it — never in SQLite or logs. Wrong keys, malformed SteamID64 values, and private profiles get specific inline errors.
+- **No Steam or store sign-in is faked.** Epic Games, GOG, Xbox, Ubisoft Connect, EA app, and Battle.net do not offer a public OAuth app registration for third-party library access, so they have no account login; their local installation detection stays available where implemented.
 
 ## Windows desktop build
 
@@ -64,7 +71,7 @@ npm ci            # or npm install if no lockfile is present
 npm run dev       # http://localhost:3000
 ```
 
-Any valid email and a password of at least 8 characters opens the preview library.
+The preview opens directly with sample data. Signing in is optional; cloud sync runs only in the desktop app.
 
 ## Run the Rust core tests
 

@@ -179,6 +179,52 @@ mod tests {
     }
 
     #[test]
+    fn local_scan_imports_installed_games_without_any_steam_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("steamapps/common/Team Fortress 2")).unwrap();
+        std::fs::write(root.join("steamapps/libraryfolders.vdf"), format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} }}", root.to_string_lossy())).unwrap();
+        std::fs::write(
+            root.join("steamapps/appmanifest_440.acf"),
+            r#""AppState" { "appid" "440" "name" "Team Fortress 2" "installdir" "Team Fortress 2" }"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("steamapps/common/Team Fortress 2/tf_2.exe"), "fake").unwrap();
+        let core = NexoraCore::in_memory(DiscoveryContext {
+            home_dir: root.join("home"),
+            env: BTreeMap::new(),
+            extra_roots: vec![root.to_path_buf()],
+        })
+        .unwrap();
+        let report = core.scan_platform(Platform::Steam, Utc::now()).unwrap();
+        assert_eq!(report.installations, 1);
+        let games = core.library.list_games(&Default::default()).unwrap();
+        assert_eq!(games.len(), 1);
+        assert!(games[0].installed);
+        assert!(!games[0].ownership_verified, "installing a game never verifies ownership");
+        assert!(core.library.platform_accounts().unwrap().is_empty(), "no key means no Steam account row");
+        // Later, an optional key can still link owned games to the same installed title.
+        core.library
+            .apply_verified_ownership(
+                Platform::Steam,
+                "76561198000000001",
+                "Steam account",
+                "steam_web_api_get_owned_games",
+                &[crate::adapters::OwnedGame {
+                    platform_game_id: "440".into(),
+                    title: "Team Fortress 2".into(),
+                    playtime_minutes: Some(42),
+                }],
+                Utc::now(),
+            )
+            .unwrap();
+        let games = core.library.list_games(&Default::default()).unwrap();
+        assert_eq!(games.len(), 1, "owned data links to the installed game instead of duplicating it");
+        assert!(games[0].installed);
+        assert!(games[0].ownership_verified);
+    }
+
+    #[test]
     fn official_playtime_is_stored_separately_from_detected_sessions() {
         let core = NexoraCore::in_memory(DiscoveryContext {
             home_dir: PathBuf::from("/nonexistent"),

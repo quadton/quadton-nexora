@@ -2,13 +2,13 @@
 
 ## Principles
 
-- Local-first data stays useful during cloud outages. Authentication is required to use Nexora, but the cached account and library remain readable offline.
+- Local-first data stays useful during cloud outages. Cloud sign-in is optional; the app opens with a local profile and the local library works offline and without an account.
 - The client never handles plaintext passwords beyond the sign-in request. Passwords are hashed with Argon2id on the server.
 - Access and refresh tokens are stored through the operating system credential store (`keyring`; per-OS features in `nexora-core`). Linux uses the native Secret Service backend; availability depends on a running keyring provider. SQLite never stores tokens.
 - No shell execution. Direct executables are started with `Command::new(program).args(args).current_dir(...)`. Launch arguments are limits-checked (≤ 64 args, ≤ 2048 bytes each, no NUL). Platform launch URIs are restricted to `steam:`, `com.epicgames.cloud:`, and `goggalaxy:` schemes by core validation.
-- No scraping, DRM bypass, or credential collection for other platforms. Steam is the only platform with an official ownership verification path in this build, using a user-supplied Web API key for that call only.
+- No scraping, DRM bypass, or credential collection for other platforms. Steam is the only platform with an official ownership verification path in this build, using an optional user-supplied Web API key for owned games and playtime. Installed Steam, Epic Games, and GOG titles are read from local manifests without any key. No store login is simulated.
 - Tauri IPC is an explicit allow-list of 30 commands through `TauriBridge` and `tauri::generate_handler!`. No arbitrary command, filesystem, or network command is exposed to the webview. The `main` window receives only `core:default`, and the production CSP restricts scripts to self and connections to Tauri IPC. **The shell has not yet been compiled or tested on Windows.**
-- Steam Web API keys are optional and supplied by the user for the official `GetOwnedGames` endpoint. In the desktop shell, the key is saved in Windows Credential Manager (`com.quadton.nexora` / `steam-web-api`) only after a successful API check. It is never written to SQLite, logs, sync payloads, or activity events, and no Steam password is ever requested.
+- Steam Web API keys are optional and supplied by the user for the official `GetOwnedGames` endpoint. In the desktop shell, the key is saved in Windows Credential Manager (`com.quadton.nexora` / `steam-web-api`) only after a successful API check. It is read-only, never written to SQLite, logs, sync payloads, or activity events, and no Steam password is ever requested.
 
 ## Cloud protections
 

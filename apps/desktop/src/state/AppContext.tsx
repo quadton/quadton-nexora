@@ -31,6 +31,9 @@ export interface AppContextValue {
   closeGame: () => void;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
+  authOpen: boolean;
+  openAuth: () => void;
+  closeAuth: () => void;
   toasts: ToastItem[];
   dismissToast: (id: number) => void;
   toast: (message: string, kind?: ToastKind) => void;
@@ -62,6 +65,7 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
   const [page, setPage] = useState<PageId>(() => pageFromHash(window.location.hash));
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [bootAttempt, setBootAttempt] = useState(0);
   const toastId = useRef(0);
@@ -173,13 +177,49 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // A signed-out account should not leave a previous user's game sheet open.
+  // A signed-out account should not leave a previous user's game sheet open. A local profile
+  // with no account is the normal first-run state, so only clear after an actual sign-out.
+  const hadAccount = useRef(false);
   useEffect(() => {
-    if (snapshot && !snapshot.account) {
+    if (snapshot?.account) {
+      hadAccount.current = true;
+    } else if (snapshot && hadAccount.current) {
+      hadAccount.current = false;
       setSelectedGameId(null);
       setPaletteOpen(false);
     }
   }, [snapshot]);
+
+  // On desktop, scan local Steam, Epic Games, and GOG installs once per app launch so a new
+  // user sees installed titles without any key or sign-in. Failures keep the last snapshot.
+  const localScanDone = useRef(false);
+  useEffect(() => {
+    if (!snapshot || snapshot.mode !== "desktop" || localScanDone.current) return;
+    localScanDone.current = true;
+    let cancelled = false;
+    const scanLocal = async () => {
+      let scanned = false;
+      for (const platform of ["steam", "epic", "gog"] as const) {
+        try {
+          await bridge.scanPlatform(platform);
+          scanned = true;
+        } catch {
+          // A missing launcher or folder is normal; keep scanning the others.
+        }
+      }
+      if (!scanned || cancelled) return;
+      try {
+        const next = await bridge.bootstrap();
+        if (!cancelled) setSnapshot(next);
+      } catch {
+        // Keep the previous snapshot if the refresh fails.
+      }
+    };
+    void scanLocal();
+    return () => {
+      cancelled = true;
+    };
+  }, [bridge, snapshot]);
 
   const navigate = useCallback((next: PageId) => {
     setPaletteOpen(false);
@@ -200,6 +240,8 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
   }, []);
 
   const closeGame = useCallback(() => setSelectedGameId(null), []);
+  const openAuth = useCallback(() => setAuthOpen(true), []);
+  const closeAuth = useCallback(() => setAuthOpen(false), []);
 
   const run = useCallback(
     async <T,>(task: () => Promise<T>, options?: RunOptions): Promise<T | null> => {
@@ -252,6 +294,9 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
       closeGame,
       paletteOpen,
       setPaletteOpen,
+      authOpen,
+      openAuth,
+      closeAuth,
       toasts,
       dismissToast,
       toast,
@@ -259,7 +304,7 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
       retryBoot,
       run,
     }),
-    [bridge, status, bootError, snapshot, page, navigate, selectedGameId, openGame, closeGame, paletteOpen, toasts, dismissToast, toast, refresh, retryBoot, run],
+    [bridge, status, bootError, snapshot, page, navigate, selectedGameId, openGame, closeGame, paletteOpen, authOpen, toasts, dismissToast, toast, refresh, retryBoot, run],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

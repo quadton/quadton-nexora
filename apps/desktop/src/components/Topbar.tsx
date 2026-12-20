@@ -10,14 +10,20 @@ export function Topbar() {
 
   const targetTheme = snapshot.themes.find((theme) => theme.id === (snapshot.activeTheme.compatibility.colorMode === "dark" ? "nexora-daybreak" : "nexora-obsidian")) ?? snapshot.themes[0];
 
-  const syncState = snapshot.mode === "preview" ? "preview" : snapshot.sync.failed > 0 ? "error" : snapshot.sync.pending > 0 ? "pending" : "synced";
-  const syncLabel = snapshot.mode === "preview" ? "Local only" : snapshot.sync.failed > 0 ? "Sync needs attention" : snapshot.sync.pending > 0 ? `${snapshot.sync.pending} waiting` : snapshot.sync.lastSyncAt ? `Synced ${formatRelative(snapshot.sync.lastSyncAt)}` : "Not synced yet";
-  const syncTitle = snapshot.mode === "preview" ? "Local preview data. Nothing is sent to the cloud." : snapshot.sync.lastError ? `Last sync error: ${snapshot.sync.lastError}` : snapshot.sync.lastSyncAt ? `Last synced ${formatRelative(snapshot.sync.lastSyncAt)}` : "Sync now";
+  const localOnly = snapshot.mode !== "preview" && !snapshot.account;
+  const syncState = snapshot.mode === "preview" || localOnly ? "preview" : snapshot.sync.failed > 0 ? "error" : snapshot.sync.pending > 0 ? "pending" : "synced";
+  const syncLabel = snapshot.mode === "preview" ? "Local only" : localOnly ? "Sign in to sync" : snapshot.sync.failed > 0 ? "Sync needs attention" : snapshot.sync.pending > 0 ? `${snapshot.sync.pending} waiting` : snapshot.sync.lastSyncAt ? `Synced ${formatRelative(snapshot.sync.lastSyncAt)}` : "Not synced yet";
+  const syncTitle = snapshot.mode === "preview" ? "Local preview data. Nothing is sent to the cloud." : localOnly ? "Cloud sync is optional. Sign in from Settings." : snapshot.sync.lastError ? `Last sync error: ${snapshot.sync.lastError}` : snapshot.sync.lastSyncAt ? `Last synced ${formatRelative(snapshot.sync.lastSyncAt)}` : "Sync now";
 
   const handleSync = async () => {
     if (syncing) return;
     if (snapshot.mode === "preview") {
       toast("Preview mode keeps changes on this device. Cloud sync runs in the desktop app.", "info");
+      return;
+    }
+    if (!snapshot.account) {
+      toast("Cloud sync is optional. Sign in from Settings to sync your library.", "info");
+      navigate("settings");
       return;
     }
     setSyncing(true);

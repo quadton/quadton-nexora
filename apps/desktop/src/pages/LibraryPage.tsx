@@ -3,6 +3,7 @@ import {
   CircleAlert,
   Heart,
   Info,
+  KeyRound,
   LayoutGrid,
   ListChecks,
   LoaderCircle,
@@ -161,15 +162,10 @@ function GameListRow({
 
 function ScanDialog({ onClose }: { onClose: () => void }) {
   const snapshot = useSnapshot();
-  const { bridge, refresh, toast } = useApp();
+  const { bridge, refresh, toast, navigate } = useApp();
   const [busyPlatform, setBusyPlatform] = useState<Platform | null>(null);
   const [reports, setReports] = useState<Partial<Record<Platform, ScanReport>>>({});
   const [errors, setErrors] = useState<Partial<Record<Platform, string>>>({});
-  const [apiKey, setApiKey] = useState("");
-  const [steamId, setSteamId] = useState("");
-  const [steamBusy, setSteamBusy] = useState(false);
-  const [steamError, setSteamError] = useState<string | null>(null);
-  const [steamResult, setSteamResult] = useState<string | null>(null);
 
   const scan = async (platform: Platform) => {
     if (busyPlatform) return;
@@ -184,32 +180,6 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
       setErrors((current) => ({ ...current, [platform]: error instanceof Error ? error.message : "Scan failed." }));
     } finally {
       setBusyPlatform(null);
-    }
-  };
-
-  const previewMode = snapshot.mode === "preview";
-
-  const verifySteam = async (event: FormEvent) => {
-    event.preventDefault();
-    if (steamBusy) return;
-    setSteamError(null);
-    setSteamResult(null);
-    if (!steamId.trim() || (previewMode && !apiKey.trim())) {
-      setSteamError(previewMode ? "Enter both a Steam Web API key and a SteamID64." : "Enter your SteamID64 and, on first use, your Steam Web API key.");
-      return;
-    }
-    setSteamBusy(true);
-    try {
-      const report = await bridge.connectSteamOwnership(apiKey.trim(), steamId.trim());
-      setApiKey("");
-      await refresh();
-      const message = `Steam reported ${report.verifiedOwned} owned ${report.verifiedOwned === 1 ? "game" : "games"}. ${report.newlyLinked} newly linked as verified.`;
-      setSteamResult(message);
-      toast(message, "success");
-    } catch (error) {
-      setSteamError(error instanceof Error ? error.message : "Steam ownership could not be verified.");
-    } finally {
-      setSteamBusy(false);
     }
   };
 
@@ -277,49 +247,28 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
         <section className="scan-platform scan-steam" aria-labelledby="steam-verify-title">
           <div className="scan-platform-head">
             <div>
-              <h3 id="steam-verify-title">Verify Steam ownership</h3>
+              <h3 id="steam-verify-title">Steam owned games (optional)</h3>
               <p>
-                {snapshot.mode === "preview"
-                  ? "Uses Steam’s official IPlayerService/GetOwnedGames endpoint. Preview keeps this key in memory for this request only and makes no network request."
-                  : "Uses Steam’s official IPlayerService/GetOwnedGames endpoint. After a successful check, your Web API key is saved in Windows Credential Manager (OS keychain) — never in SQLite, logs, or sync. Steam passwords are never requested."}
+                Installed Steam games appear from the local scan without a key. A Steam Web API key is optional: it adds owned games and official Steam
+                playtime through Steam’s official IPlayerService/GetOwnedGames endpoint. The key is read-only, never asks for your Steam password, and
+                is saved in Windows Credential Manager — never in SQLite, logs, or sync.
               </p>
             </div>
+            <span className="badge badge-plum">Optional</span>
           </div>
-          <form className="form-stack" onSubmit={verifySteam}>
-            <div className="form-row">
-              <div>
-                <label className="field-label" htmlFor="steam-api-key">Steam Web API key</label>
-                <input id="steam-api-key" className="input input-sm" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={snapshot.mode === "preview" ? "32-character key" : "32-character key (blank reuses saved key)"} autoComplete="off" spellCheck={false} disabled={steamBusy} />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="steam-steamid">SteamID64</label>
-                <input id="steam-steamid" className="input input-sm mono" value={steamId} onChange={(event) => setSteamId(event.target.value)} placeholder="7656119…" inputMode="numeric" autoComplete="off" spellCheck={false} disabled={steamBusy} />
-              </div>
-            </div>
-            <div className="scan-platform-foot">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={steamBusy}>
-                {steamBusy ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}
-                {steamBusy ? "Contacting Steam…" : "Verify ownership"}
-              </button>
-              {snapshot.mode === "preview" ? (
-                <span className="field-hint" style={{ marginTop: 0 }}>Preview: any key and 17-digit ID links the sample Steam titles. No network request is made.</span>
-              ) : (
-                <span className="field-hint" style={{ marginTop: 0 }}>Steam-reported playtime is stored separately from detected playtime. Leave the key blank after the first successful check.</span>
-              )}
-            </div>
-            {steamError ? (
-              <div className="callout danger" role="alert">
-                <CircleAlert size={15} aria-hidden="true" />
-                <span>{steamError}</span>
-              </div>
-            ) : null}
-            {steamResult ? (
-              <div className="callout accent" role="status">
-                <ShieldCheck size={15} aria-hidden="true" />
-                <span>{steamResult}</span>
-              </div>
-            ) : null}
-          </form>
+          <div className="scan-platform-foot">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                onClose();
+                navigate("settings");
+              }}
+            >
+              <KeyRound size={14} aria-hidden="true" /> Open Steam key setup
+            </button>
+            <span className="field-hint" style={{ marginTop: 0 }}>Settings &gt; Steam has the short 3-step guide for the key and SteamID64.</span>
+          </div>
         </section>
       </div>
     </Modal>
@@ -481,7 +430,7 @@ function NewCollectionDialog({ onClose }: { onClose: () => void }) {
 
 export function LibraryPage() {
   const snapshot = useSnapshot();
-  const { bridge, run, refresh, toast, openGame } = useApp();
+  const { bridge, run, refresh, toast, openGame, navigate } = useApp();
   const [query, setQuery] = useState("");
   const [quick, setQuick] = useState<QuickFilter>("all");
   const [platform, setPlatform] = useState<Platform | "all">("all");
@@ -590,13 +539,14 @@ export function LibraryPage() {
   };
 
   const visibleGames = filtered.slice(windowed.startIndex, windowed.endIndex);
+  const steamAccount = snapshot.platformAccounts.find((account) => account.platform === "steam" && account.connectionState === "connected") ?? null;
 
   return (
     <div className="page library-page">
       <header className="page-header">
         <div className="page-header-copy">
           <h1 className="page-title">Library</h1>
-          <p className="page-desc">Everything you own and everything installed on this device, kept as separate facts. {snapshot.games.length} games across your connected sources.</p>
+          <p className="page-desc">Installed games from this PC plus any owned games from an optional Steam key, kept as separate facts. {snapshot.games.length} games in your library.</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={() => setScanOpen(true)}>
@@ -611,15 +561,33 @@ export function LibraryPage() {
       {snapshot.games.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon"><ListChecks size={20} aria-hidden="true" /></div>
-          <h3>Your library is waiting</h3>
-          <p>Scan your installed Steam, Epic Games, or GOG libraries, verify Steam ownership, or add a game by hand. Nothing is imported without your action.</p>
+          <h3>No games in your library yet</h3>
+          <p>Games installed on this PC show up here. Add your Steam key only if you want owned games and playtime.</p>
           <div className="empty-actions">
             <button type="button" className="btn btn-primary" onClick={() => setScanOpen(true)}>Scan platforms</button>
             <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(true)}>Add a game</button>
+            <button type="button" className="btn btn-ghost" onClick={() => navigate("settings")}>Steam key (optional)</button>
           </div>
         </div>
       ) : (
         <>
+          <div className="callout library-sources" role="status">
+            <Info size={15} aria-hidden="true" />
+            <span>
+              <strong>Installed games</strong> come from local Steam, Epic Games, and GOG scans on this PC.{" "}
+              {steamAccount ? (
+                <>
+                  <strong>Steam account:</strong> {steamAccount.displayName ?? "Connected"} · {steamAccount.verifiedGames} owned{" "}
+                  {steamAccount.verifiedGames === 1 ? "game" : "games"} verified.
+                </>
+              ) : (
+                <>
+                  Steam owned games are not connected; a Steam Web API key is optional.{" "}
+                  <button type="button" className="text-link" onClick={() => navigate("settings")}>Add a Steam key</button>
+                </>
+              )}
+            </span>
+          </div>
           <section className="panel library-controls" aria-label="Library filters">
             <div className="library-search-row">
               <div className="input-wrap library-search">
@@ -722,7 +690,7 @@ export function LibraryPage() {
                 <p>
                   {selectedCollection && selectedCollection.gameIds.length === 0
                     ? "Open any game and add it to this collection from the Collections section."
-                    : "Try a different search, platform, or filter. Ownership and installation are separate facts, so “Verified” only shows Steam titles with verified ownership."}
+                    : "Try a different search, platform, or filter. Ownership and installation are separate facts, so “Verified” only shows Steam titles with verified ownership from an optional Steam key."}
                 </p>
                 <button type="button" className="btn btn-secondary" onClick={clearFilters}>Show all games</button>
               </div>

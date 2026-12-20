@@ -149,12 +149,12 @@ impl PlatformAdapter for SteamAdapter {
             platform: Platform::Steam,
             display_name: "Steam".into(),
             integration_status: "available".into(),
-            summary: "Reads installed Steam libraries and verifies ownership through Steam's official Web API.".into(),
+            summary: "Reads installed Steam libraries locally. An optional Web API key adds owned games and official playtime.".into(),
             capabilities: CapabilityMatrix {
-                authentication: crate::models::capability(CapabilityLevel::RequiresCredentials, "SteamID64 and a Web API key are supplied per request; never stored."),
+                authentication: crate::models::capability(CapabilityLevel::RequiresCredentials, "Optional Web API key and SteamID64 for owned games. The key is saved in the OS credential store, never in SQLite."),
                 ownership_verification: crate::models::Capability {
                     level: CapabilityLevel::RequiresCredentials,
-                    detail: "Official IPlayerService/GetOwnedGames API. Needs a user-supplied Steam Web API key and SteamID64."
+                    detail: "Optional. Official IPlayerService/GetOwnedGames API with a user-supplied Steam Web API key and SteamID64. Installed Steam games work without a key."
                         .into(),
                 },
                 library_retrieval: crate::models::Capability {
@@ -177,7 +177,7 @@ impl PlatformAdapter for SteamAdapter {
                 },
                 playtime: crate::models::Capability {
                     level: CapabilityLevel::Supported,
-                    detail: "Nexora records detected play sessions locally. Steam's own lifetime totals are not imported yet."
+                    detail: "Nexora records detected play sessions locally. With an optional Steam Web API key, Steam's playtime_forever is imported separately as official playtime."
                         .into(),
                 },
                 metadata: crate::models::Capability {
@@ -250,15 +250,33 @@ impl PlatformAdapter for SteamAdapter {
             .append_pair("steamid", credentials.account_id.trim())
             .append_pair("include_appinfo", "1")
             .append_pair("include_played_free_games", "1");
-        let response = self.http.get_json(url.as_str(), &Default::default()).map_err(|e| {
-            // Never include the request URL in an error: it contains the API key.
-            NexoraError::Adapter(format!("Steam ownership request failed: {}", sanitize(&e.to_string(), &credentials.api_key)))
+        let response = match self.http.get_json(url.as_str(), &Default::default()) {
+            Ok(response) => response,
+            // Steam answers a wrong or revoked key with 401/403. Give a clear, safe message.
+            Err(NexoraError::PermissionDenied(_)) | Err(NexoraError::Auth(_)) => {
+                return Err(NexoraError::Validation(
+                    "Steam rejected the Web API key. Copy the key again from steamcommunity.com/dev/apikey and check your SteamID64.".into(),
+                ));
+            }
+            Err(e) => {
+                // Never include the request URL in an error: it contains the API key.
+                let message = sanitize(&e.to_string(), &credentials.api_key);
+                return Err(NexoraError::Adapter(format!("Steam ownership request failed: {message}")));
+            }
+        };
+        let response_object = response.get("response").and_then(Value::as_object).ok_or_else(|| {
+            NexoraError::Adapter("Steam returned an unexpected ownership response".into())
         })?;
-        let games = response
-            .get("response")
-            .and_then(|r| r.get("games"))
-            .and_then(Value::as_array)
-            .ok_or_else(|| NexoraError::Adapter("Steam returned no owned-games list".into()))?;
+        // A private profile, an unknown SteamID64, or an account with no games returns an
+        // empty response object (or an empty games list). Say what the user can check.
+        let games = match response_object.get("games").and_then(Value::as_array) {
+            Some(games) if !games.is_empty() => games,
+            _ => {
+                return Err(NexoraError::Validation(
+                    "Steam returned no owned games. Check your SteamID64, and make sure your Steam profile and Game details are set to Public.".into(),
+                ));
+            }
+        };
         let mut owned = Vec::with_capacity(games.len());
         for game in games {
             let Some(app_id) = game.get("appid").and_then(Value::as_u64) else {
@@ -406,5 +424,59 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, NexoraError::Validation(_)));
         assert!(http.seen.lock().unwrap().is_empty());
+    }
+
+    struct ForbiddenHttp;
+
+    impl HttpClient for ForbiddenHttp {
+        fn get_json(&self, _url: &str, _headers: &BTreeMap<String, String>) -> Result<Value> {
+            Err(NexoraError::PermissionDenied("Forbidden".into()))
+        }
+        fn post_json(&self, _url: &str, _headers: &BTreeMap<String, String>, _body: &Value) -> Result<Value> {
+            unreachable!("Steam ownership uses GET")
+        }
+    }
+
+    #[test]
+    fn wrong_key_gets_a_clear_message_without_the_key() {
+        let adapter = SteamAdapter::with_base_url(Arc::new(ForbiddenHttp), "https://api.steampowered.test");
+        let key = "0123456789ABCDEF0123456789ABCDEF";
+        let err = adapter
+            .fetch_owned(&OwnershipCredentials { account_id: "76561198000000000".into(), api_key: key.into() })
+            .unwrap_err()
+            .to_string();
+        assert!(matches!(err.contains("rejected the Web API key"), true));
+        assert!(err.contains("steamcommunity.com/dev/apikey"));
+        assert!(!err.contains(key));
+    }
+
+    #[test]
+    fn private_profile_or_wrong_id_gets_a_clear_message() {
+        for response in [json!({ "response": {} }), json!({ "response": { "game_count": 0, "games": [] } })] {
+            let http = Arc::new(FakeHttp { response, seen: Mutex::new(vec![]) });
+            let adapter = SteamAdapter::with_base_url(http, "https://api.steampowered.test");
+            let err = adapter
+                .fetch_owned(&OwnershipCredentials {
+                    account_id: "76561198000000000".into(),
+                    api_key: "0123456789ABCDEF0123456789ABCDEF".into(),
+                })
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("no owned games"), "message was: {err}");
+            assert!(err.contains("SteamID64"));
+            assert!(err.contains("Public"));
+        }
+    }
+
+    #[test]
+    fn local_scan_shows_installed_games_without_a_key_or_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = fixture(dir.path());
+        let http = Arc::new(FakeHttp { response: json!({}), seen: Mutex::new(vec![]) });
+        let adapter = SteamAdapter::new(http.clone());
+        let games = adapter.scan_local(&ctx).unwrap();
+        assert_eq!(games.len(), 1);
+        assert!(games[0].installation.is_some());
+        assert!(http.seen.lock().unwrap().is_empty(), "local scan must not call the Web API");
     }
 }

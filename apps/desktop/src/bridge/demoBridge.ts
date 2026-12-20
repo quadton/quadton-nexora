@@ -721,8 +721,16 @@ export class DemoBridge {
   }
 
   async connectSteamOwnership(apiKey: string, steamId: string): Promise<OwnershipReport> {
-    if (!apiKey.trim() || !steamId.trim()) throw new Error("Enter both a Steam Web API key and a SteamID64.");
-    if (!/^\d{17}$/.test(steamId.trim())) throw new Error("SteamID64 must be a 17-digit number.");
+    const id = steamId.trim();
+    const key = apiKey.trim();
+    if (!id) throw new Error("Enter your SteamID64.");
+    if (!/^7656119\d{10}$/.test(id)) {
+      throw new Error("SteamID64 must be the 17-digit number that starts with 7656119. It is in your Steam profile link.");
+    }
+    if (!key) throw new Error("Enter your Steam Web API key. Installed games work without a key.");
+    if (!/^[0-9a-fA-F]{32}$/.test(key)) {
+      throw new Error("Steam Web API keys are 32 letters and numbers. Copy the key again from steamcommunity.com/dev/apikey.");
+    }
     const eligible = ALL_GAME_SEEDS.filter((seed) => seed.platforms.some((presence) => presence.platform === "steam"));
     const already = new Set(this.state.steamVerifiedIds);
     const newly = eligible.filter((seed) => !already.has(seed.id));

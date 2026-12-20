@@ -406,6 +406,16 @@ export interface ActiveSession {
   source: "preview" | "desktop";
 }
 
+export interface PlatformAccount {
+  id: string;
+  platform: Platform;
+  externalAccountId?: string | null;
+  displayName: string | null;
+  connectionState: string;
+  lastSyncedAt: string | null;
+  verifiedGames: number;
+}
+
 export interface AppSnapshot {
   appVersion: string;
   mode: "desktop" | "preview";
@@ -418,14 +428,7 @@ export interface AppSnapshot {
   activeThemeId: string;
   extensions: ExtensionView[];
   platforms: PlatformDescriptor[];
-  platformAccounts: Array<{
-    id: string;
-    platform: Platform;
-    displayName: string | null;
-    connectionState: string;
-    lastSyncedAt: string | null;
-    verifiedGames: number;
-  }>;
+  platformAccounts: PlatformAccount[];
   sync: SyncStatus;
   profile: ProfileSettings;
   dashboard: DashboardWidget[];

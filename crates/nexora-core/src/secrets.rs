@@ -86,11 +86,20 @@ impl SteamCredentials {
     pub fn validate(&self) -> Result<()> {
         let key = self.api_key.trim();
         let id = self.steam_id.trim();
-        if key.is_empty() || key.len() > 128 || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return Err(NexoraError::Validation("enter a valid Steam Web API key".into()));
+        if key.is_empty() {
+            return Err(NexoraError::Validation(
+                "Enter your Steam Web API key. Installed games work without a key.".into(),
+            ));
         }
-        if id.len() != 17 || !id.chars().all(|c| c.is_ascii_digit()) {
-            return Err(NexoraError::Validation("SteamID64 must be 17 digits".into()));
+        if key.len() != 32 || !key.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(NexoraError::Validation(
+                "Steam Web API keys are 32 letters and numbers. Copy the key again from steamcommunity.com/dev/apikey.".into(),
+            ));
+        }
+        if id.len() != 17 || !id.chars().all(|c| c.is_ascii_digit()) || !id.starts_with("7656119") {
+            return Err(NexoraError::Validation(
+                "SteamID64 must be the 17-digit number that starts with 7656119. It is in your Steam profile link.".into(),
+            ));
         }
         Ok(())
     }
@@ -161,5 +170,33 @@ mod tests {
         assert!(vault.save(&SteamCredentials { api_key: "0123456789ABCDEF0123456789ABCDEF".into(), steam_id: "123".into() }).is_err());
         assert!(vault.save(&SteamCredentials { api_key: "key with spaces".into(), steam_id: "76561198000000001".into() }).is_err());
         assert!(vault.load().unwrap().is_none());
+    }
+
+    #[test]
+    fn wrong_key_shape_and_wrong_id_get_clear_messages() {
+        let bad_key = SteamCredentials { api_key: "not-a-real-key".into(), steam_id: "76561198000000001".into() }
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(bad_key.contains("32 letters and numbers"));
+        assert!(bad_key.contains("steamcommunity.com/dev/apikey"));
+
+        let short_key = SteamCredentials { api_key: "1234".into(), steam_id: "76561198000000001".into() }
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(short_key.contains("32 letters and numbers"));
+
+        // 17 digits but not an individual SteamID64 prefix.
+        let bad_id = SteamCredentials { api_key: "0123456789ABCDEF0123456789ABCDEF".into(), steam_id: "12345678901234567".into() }
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(bad_id.contains("17-digit number that starts with 7656119"));
+        assert!(bad_id.contains("Steam profile link"));
+
+        assert!(SteamCredentials { api_key: "0123456789abcdef0123456789ABCDEF".into(), steam_id: "76561198000000001".into() }
+            .validate()
+            .is_ok());
     }
 }
