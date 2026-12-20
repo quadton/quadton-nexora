@@ -16,7 +16,7 @@
 - **Windows:** WebView2 runtime and the Rust MSVC toolchain.
 - **macOS:** Xcode command line tools.
 
-A native `cargo check -p nexora-desktop` in this Linux workspace stops at `glib-2.0.pc not found`. The Tauri shell is wired but must be compiled on a supported desktop OS; see [BUILD-WINDOWS.md](../BUILD-WINDOWS.md) for the Windows commands and QA checklist. Optional runtime overrides: `NEXORA_CLOUD_URL` (default `http://127.0.0.1:8000`, HTTPS required except localhost), `NEXORA_DATA_DIR` (SQLite location), and `RUST_LOG` (shell/monitor logs).
+A native `cargo check -p nexora-desktop` in this Linux workspace stops at `glib-2.0.pc not found`. The Tauri shell is wired but must be compiled on a supported desktop OS; see [BUILD-WINDOWS.md](../BUILD-WINDOWS.md) for the Windows commands and QA checklist. Optional runtime overrides: `NEXORA_CLOUD_URL` (debug builds default to `http://127.0.0.1:8000`; plain HTTP is allowed only for loopback hosts `localhost`, `127.0.0.1`, and `::1`; release builds require an `https://` URL supplied at build time), `NEXORA_DATA_DIR` (SQLite location), and `RUST_LOG` (shell/monitor logs). See [DEPLOY.md](DEPLOY.md) for the deployed URL setup.
 
 ## Web client
 
@@ -50,7 +50,7 @@ python -m venv .venv
 
 cd services/cloud
 NEXORA_DATABASE_URL=sqlite:///./dev.db ../../.venv/bin/alembic upgrade head
-../../.venv/bin/uvicorn app.main:app --reload --port 8000
+../../.venv/bin/uvicorn app.main:create_app --factory --reload --port 8000
 
 ../../.venv/bin/python -m pytest -q
 ```

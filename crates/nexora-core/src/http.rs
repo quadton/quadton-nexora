@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::auth::is_loopback_host;
 use crate::error::{NexoraError, Result};
 
 /// Narrow HTTP seam. Adapters and the sync engine never construct network clients themselves.
@@ -63,7 +64,7 @@ fn ensure_allowed_url(url: &str) -> Result<()> {
     if parsed.scheme() == "https" {
         return Ok(());
     }
-    if parsed.scheme() == "http" && matches!(parsed.host_str(), Some("localhost") | Some("127.0.0.1")) {
+    if parsed.scheme() == "http" && is_loopback_host(parsed.host_str()) {
         return Ok(());
     }
     Err(NexoraError::Validation("refusing to send credentials over an insecure URL".into()))
@@ -113,7 +114,10 @@ mod tests {
         assert!(ensure_allowed_url("https://api.nexora.example/v1").is_ok());
         assert!(ensure_allowed_url("http://127.0.0.1:8000/api/v1/auth/login").is_ok());
         assert!(ensure_allowed_url("http://localhost:8000/api/v1/sync/push").is_ok());
+        assert!(ensure_allowed_url("http://[::1]:8000/api/v1/sync/push").is_ok());
         assert!(ensure_allowed_url("http://nexora.example/api").is_err());
+        assert!(ensure_allowed_url("http://127.0.0.1.evil.example/api").is_err());
+        assert!(ensure_allowed_url("http://192.168.1.20:8000/api").is_err());
         assert!(ensure_allowed_url("file:///etc/passwd").is_err());
     }
 }

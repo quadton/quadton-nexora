@@ -13,13 +13,17 @@
 
 ## Cloud protections
 
-- HTTPS is required by the Rust `CloudContext`, except `http://localhost` and `127.0.0.1` for development.
+- HTTPS is required by the Rust `CloudContext`. Plain HTTP is allowed only for loopback hosts (`localhost`, `127.0.0.1`, `::1`) in development. Release builds use an `https://` API URL supplied at build time (`NEXORA_CLOUD_URL`); a runtime `NEXORA_CLOUD_URL` can override it.
 - Inputs are validated with Pydantic schemas; SQL is parameterized through SQLAlchemy.
 - Authorization is account-scoped on every protected route. Friendship and profile visibility rules decide what friends can read.
 - Refresh tokens are opaque, stored only as SHA-256 hashes, rotated on refresh, and revoked together with their device session.
 - Sync accepts only the allowed entity types and rejects installation paths, executable locations, and unknown fields outside the contract. Records are versioned; conflicts resolve deterministically and are returned to the client.
-- Production refuses to start with the development JWT secret and refuses SQLite as the database.
-- CORS is disabled unless explicit origins are configured; allowed methods and headers are a narrow list.
+- `NEXORA_DATABASE_URL` and `NEXORA_JWT_SECRET` are read only from the environment (or a local `.env`); neither has a built-in default, and both are excluded from `Settings` repr output. Startup fails in production when the JWT secret is missing, shorter than 32 characters, or still the development placeholder, or when the database URL is not PostgreSQL. Startup errors name the variable only and never repeat its value.
+- Error responses never echo request input: `422` validation errors keep `loc`, `msg`, and `type` only (so a rejected password is not returned), and unhandled exceptions return `{"detail":"Internal server error"}` while logging only the method, path, and exception class. A logging filter on the cloud loggers redacts the JWT secret, the database password, URL credentials, and bearer tokens.
+- CORS is disabled unless explicit origins are configured via `NEXORA_CORS_ORIGINS`. Wildcards, paths, and credentials in origins are rejected when settings load. Allowed methods and headers are a narrow list, `Retry-After` is exposed, and credentials are not allowed.
+- Every API response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`. `Strict-Transport-Security: max-age=31536000; includeSubDomains` is added only on HTTPS requests (direct TLS, or `X-Forwarded-Proto: https` when `NEXORA_TRUST_PROXY_HEADERS=true` or in production).
+- Interactive API docs (`/docs`, `/openapi.json`) are disabled in production.
+- Serverless hosting uses SQLAlchemy `NullPool` and disables psycopg server-side prepared statements, so no pooled connection is held between invocations and PgBouncer transaction pooling works. Alembic migrations run from the command line only, never at app import time.
 - Rate limiting is stored in the database (`rate_limit_buckets`, `rate_limit_hits`), never in process memory, so it also holds for stateless or multi-process hosting. Login and register allow 10 attempts per 15 minutes per IP and per hashed email; refresh allows 30 per minute per IP; authenticated sync/social routes allow 120 per minute per user; public discovery allows 120 per minute per IP. Over-limit requests get `429` with `Retry-After` and a clear message. Email keys are SHA-256 hashed; `X-Forwarded-For` is trusted only when `NEXORA_TRUST_PROXY_HEADERS=true` is set behind a trusted proxy. The limiter can be disabled with `NEXORA_RATE_LIMIT_ENABLED=false` (tests use this).
 - Uploaded profile images are capped in size (512 KiB avatar, 1 MiB banner), checked against their magic bytes, and limited to PNG, JPEG, and WebP. They are stored on the `profiles` row and served from public `/api/v1/users/{id}/avatar` and `/banner` URLs with `X-Content-Type-Options: nosniff`; profile visibility still governs bio and sharing flags. `avatarColor` remains the fallback.
 
@@ -34,7 +38,7 @@
 ## Reporting and known risks
 
 - Native packaging output, code signing, and auto-updater are not configured or verified. The Tauri shell source and configs exist, but no Windows build was produced in this workspace; build and test on Windows before shipping.
-- Cloud live deployment with PostgreSQL and TLS was not exercised here. Validate migrations, cookie-free token storage, and reverse-proxy headers before production use.
+- Cloud live deployment with PostgreSQL and TLS was not exercised here. The Vercel serverless entry (`api/index.py`, `vercel.json`) and Supabase steps in [DEPLOY.md](DEPLOY.md) are prepared but have not been run against live Vercel/Supabase projects. Validate migrations, cookie-free token storage, reverse-proxy headers, and the after-deploy checklist before production use.
 - Object storage for future artwork/backups has no design or encryption at rest yet; add it with per-user access control and short-lived signed URLs.
 - Local SQLite is not encrypted. If local database confidentiality is required, use OS full-disk encryption or add SQLCipher with an OS-keyring-held key.
 

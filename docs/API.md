@@ -103,7 +103,8 @@ Email addresses are hashed before they are used as a bucket key. The client IP i
 
 ## Error format and limits
 
-- Validation errors use `422`; auth failures `401`; forbidden `403`; missing resources `404`; too many requests `429`; image too large `413`; unsupported image type `415`; conflicts are reported inside sync responses.
+- Validation errors use `422` with `detail` items of `{loc, msg, type}` only; rejected input values (such as passwords) are never echoed. Auth failures `401`; forbidden `403`; missing resources `404`; too many requests `429`; image too large `413`; unsupported image type `415`; conflicts are reported inside sync responses. Unhandled errors return `500` with `{"detail":"Internal server error"}`.
 - Request bodies are validated by Pydantic schemas. Sync payload size, batch size, field lengths, URL schemes, and ownership boundaries are enforced server-side.
-- HTTPS is mandatory outside localhost development (`NEXORA_DATABASE_URL`-style config validation lives in the Rust `CloudContext`; the API itself should sit behind TLS in deployment).
+- Every response includes `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`; HTTPS requests also get `Strict-Transport-Security`. CORS headers are sent only for origins listed in `NEXORA_CORS_ORIGINS` (empty by default; wildcards are rejected). `Retry-After` is exposed to browser clients.
+- HTTPS is mandatory outside loopback development (`CloudContext` in Rust enforces this; in deployment the API sits behind the host's TLS, for example Vercel). See [DEPLOY.md](DEPLOY.md).
 - Do not send passwords or tokens in URLs or logs.

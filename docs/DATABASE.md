@@ -58,7 +58,7 @@ settings                               account_cache (single row, id = 1)
 
 ## Cloud PostgreSQL (`services/cloud/app/models.py`)
 
-Managed with SQLAlchemy 2 and Alembic (`alembic upgrade head`). Tests run on SQLite for speed; production requires PostgreSQL (`NEXORA_DATABASE_URL=postgresql+psycopg://...`).
+Managed with SQLAlchemy 2 and Alembic (`alembic upgrade head`). Tests run on SQLite for speed; production requires PostgreSQL (`NEXORA_DATABASE_URL=postgresql+psycopg://...`; `postgres://` and `postgresql://` URLs are normalized to the psycopg driver). PostgreSQL engines use `NullPool` with server-side prepared statements disabled, so serverless functions (Vercel) can use a Supabase/PgBouncer pooled URL and hold no connection between invocations. `_database_url` reads `NEXORA_DATABASE_URL` directly, so migrations run from the CLI without loading app settings. Production startup fails if the URL is not PostgreSQL. See [DEPLOY.md](DEPLOY.md).
 
 ```
 users 1───1 profiles

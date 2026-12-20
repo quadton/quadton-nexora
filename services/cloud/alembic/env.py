@@ -6,7 +6,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.database import Base
 from app import models  # noqa: F401 - registers all tables on Base.metadata
-from app.config import Settings
+from app.config import normalize_database_url
 
 config = context.config
 
@@ -17,9 +17,11 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    # Environment wins, so CI and production use the same migration path.
-    if os.environ.get("NEXORA_DATABASE_URL"):
-        return Settings().database_url
+    # The environment wins, so CI, local dev, and Supabase migrations use the same command.
+    # Only NEXORA_DATABASE_URL is read here; migrations never need the JWT secret or app startup.
+    env_url = os.environ.get("NEXORA_DATABASE_URL")
+    if env_url:
+        return normalize_database_url(env_url)
     return config.get_main_option("sqlalchemy.url")
 
 

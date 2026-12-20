@@ -16,7 +16,7 @@ use tauri::{Manager, State};
 use tracing_subscriber::EnvFilter;
 
 use nexora_core::adapters::OwnershipCredentials;
-use nexora_core::auth::CloudContext;
+use nexora_core::auth::{resolve_cloud_url, CloudContext, CLOUD_URL_ENV};
 use nexora_core::error::{NexoraError, Result as CoreResult};
 use nexora_core::extensions::Capability;
 use nexora_core::http::ReqwestHttp;
@@ -30,9 +30,10 @@ use nexora_core::sync::SyncEngine;
 use nexora_core::token_store::KeyringTokenStore;
 use nexora_core::NexoraCore;
 
-const CLOUD_URL_ENV: &str = "NEXORA_CLOUD_URL";
 const DATA_DIR_ENV: &str = "NEXORA_DATA_DIR";
-const DEFAULT_CLOUD_URL: &str = "http://127.0.0.1:8000";
+/// Release builds bake in the https:// API URL supplied as NEXORA_CLOUD_URL at build time.
+/// Debug builds fall back to the loopback development default when this is unset.
+const BUILD_TIME_CLOUD_URL: Option<&str> = option_env!("NEXORA_CLOUD_URL");
 const DEVICE_NAME: &str = "Nexora Desktop";
 const STEAM_SECRET_ACCOUNT: &str = "steam-web-api";
 
@@ -71,7 +72,12 @@ struct LaunchProfileInput {
 }
 
 fn build_cloud_context() -> CoreResult<CloudContext> {
-    let base_url = std::env::var(CLOUD_URL_ENV).unwrap_or_else(|_| DEFAULT_CLOUD_URL.to_string());
+    let runtime_override = std::env::var(CLOUD_URL_ENV).ok();
+    let base_url = resolve_cloud_url(
+        runtime_override.as_deref(),
+        BUILD_TIME_CLOUD_URL,
+        cfg!(debug_assertions),
+    )?;
     let http = Arc::new(ReqwestHttp::new()?);
     let tokens = Arc::new(KeyringTokenStore);
     CloudContext::new(&base_url, http, tokens)
@@ -730,6 +736,22 @@ mod tests {
         assert_eq!(input.game_id, "game-1");
         assert_eq!(input.launch_method, "platform_uri");
         assert!(input.is_default);
+    }
+
+    #[test]
+    fn cloud_url_comes_from_env_or_build_time_and_is_https_in_release() {
+        // Runtime env wins; build-time value is the second choice; the loopback default is debug-only.
+        assert_eq!(
+            resolve_cloud_url(Some("https://runtime.example"), Some("https://build.example"), false).unwrap(),
+            "https://runtime.example"
+        );
+        assert_eq!(
+            resolve_cloud_url(None, Some("https://build.example"), false).unwrap(),
+            "https://build.example"
+        );
+        assert!(resolve_cloud_url(None, None, false).is_err());
+        assert!(resolve_cloud_url(None, Some("http://build.example"), false).is_err());
+        assert_eq!(resolve_cloud_url(None, None, true).unwrap(), "http://127.0.0.1:8000");
     }
 
     #[test]

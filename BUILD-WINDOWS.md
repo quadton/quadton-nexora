@@ -30,10 +30,10 @@ In a second PowerShell window, from the repository root:
 python -m venv .venv
 .venv\Scripts\pip install -r services\cloud\requirements-dev.txt
 cd services\cloud
+$env:NEXORA_DATABASE_URL = "sqlite:///./nexora-cloud.db"   # PostgreSQL in production
+$env:NEXORA_JWT_SECRET = "$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 ..\..\.venv\Scripts\alembic upgrade head
-$env:NEXORA_DATABASE_URL = "sqlite:///./nexora-cloud.db"
-$env:NEXORA_JWT_SECRET = "development-only-secret-change-before-production-32bytes"
-..\..\.venv\Scripts\uvicorn app.main:app --port 8000
+..\..\.venv\Scripts\uvicorn app.main:create_app --factory --port 8000
 ```
 
 Check `http://127.0.0.1:8000/api/v1/health` (or `/docs`) in a browser. For a deployed cloud, set the desktop's URL instead:
@@ -42,7 +42,7 @@ Check `http://127.0.0.1:8000/api/v1/health` (or `/docs`) in a browser. For a dep
 $env:NEXORA_CLOUD_URL = "https://your-nexora-api.example"
 ```
 
-`NEXORA_CLOUD_URL` defaults to `http://127.0.0.1:8000`. It must use HTTPS except for localhost/127.0.0.1. Set it before starting the desktop app.
+In debug builds `NEXORA_CLOUD_URL` defaults to `http://127.0.0.1:8000`. Plain HTTP is allowed only for loopback hosts (`localhost`, `127.0.0.1`, `::1`); every other URL must use HTTPS. Set it before starting the desktop app. See [docs/DEPLOY.md](docs/DEPLOY.md) for deploying the API.
 
 ## 3. Run the desktop app in development
 
@@ -75,13 +75,20 @@ Expected output (Cargo uses the workspace root `target` folder because `apps\des
 - `target\release\bundle\nsis\Quadton Nexora_0.1.0_x64-setup.exe`
 - `target\release\nexora-desktop.exe` (portable executable built by Cargo)
 
-`NEXORA_CLOUD_URL` is read at runtime, not compiled in. The installed app uses `http://127.0.0.1:8000` unless you start it with `NEXORA_CLOUD_URL` set, for example:
+Release builds bake in the API URL **at build time** from the `NEXORA_CLOUD_URL` environment variable. Set it to your `https://` API URL before `npm run tauri build`:
+
+```powershell
+$env:NEXORA_CLOUD_URL = "https://your-nexora-api.example"
+npm run tauri build
+```
+
+The URL must start with `https://`. A release build without `NEXORA_CLOUD_URL` reports that the cloud URL is not configured instead of falling back to a local address. In GitHub Actions, set the repository variable `NEXORA_CLOUD_URL`; the Windows build workflow passes it to the build. You can still override the URL at runtime with the `NEXORA_CLOUD_URL` environment variable, for example:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("NEXORA_CLOUD_URL", "https://your-nexora-api.example", "User")
 ```
 
-Then sign out of Windows or restart the app. If you need a per-user default baked into an installer later, add a Tauri config/plugin for settings; it is not implemented yet.
+Then sign out of Windows or restart the app. The installed app remembers a signed-in account only from the last successful sign-in; the URL is resolved at each launch in this order: runtime `NEXORA_CLOUD_URL`, build-time URL, then the `http://127.0.0.1:8000` development default in debug builds only.
 
 The `.msi` and `.exe` installers are unsigned. Windows SmartScreen will warn until code signing is configured.
 

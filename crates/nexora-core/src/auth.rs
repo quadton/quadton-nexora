@@ -11,6 +11,45 @@ use crate::models::{rfc3339, CachedAccount};
 use crate::preferences::CatalogGame;
 use crate::token_store::{AuthTokens, TokenStore};
 
+pub const CLOUD_URL_ENV: &str = "NEXORA_CLOUD_URL";
+/// Development-only default. Plain HTTP is allowed only for loopback hosts.
+pub const DEFAULT_LOCAL_CLOUD_URL: &str = "http://127.0.0.1:8000";
+
+/// True only for loopback hosts: `localhost`, `127.0.0.1`, and `::1`.
+pub(crate) fn is_loopback_host(host: Option<&str>) -> bool {
+    // `url::Url::host_str` returns IPv6 hosts in brackets ("[::1]"); accept both forms.
+    matches!(host, Some("localhost") | Some("127.0.0.1") | Some("[::1]") | Some("::1"))
+}
+
+/// Picks the cloud base URL. Precedence:
+/// 1. an explicit runtime override (the `NEXORA_CLOUD_URL` environment variable),
+/// 2. the value supplied at build time (release builds must use `https://`),
+/// 3. the loopback development default, in debug builds only.
+/// `CloudContext::new` still rejects plain HTTP for every non-loopback host.
+pub fn resolve_cloud_url(
+    runtime_override: Option<&str>,
+    build_time_default: Option<&str>,
+    debug_build: bool,
+) -> Result<String> {
+    if let Some(value) = runtime_override.map(str::trim).filter(|value| !value.is_empty()) {
+        return Ok(value.to_string());
+    }
+    if let Some(value) = build_time_default.map(str::trim).filter(|value| !value.is_empty()) {
+        if !debug_build && !value.starts_with("https://") {
+            return Err(NexoraError::Validation(
+                "release builds require NEXORA_CLOUD_URL to be an https:// URL supplied at build time".into(),
+            ));
+        }
+        return Ok(value.to_string());
+    }
+    if debug_build {
+        return Ok(DEFAULT_LOCAL_CLOUD_URL.to_string());
+    }
+    Err(NexoraError::Validation(
+        "cloud URL is not configured. Build with NEXORA_CLOUD_URL set to your https:// API URL.".into(),
+    ))
+}
+
 fn now_epoch() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -52,10 +91,10 @@ impl CloudContext {
     pub fn new(base_url: &str, http: Arc<dyn HttpClient>, tokens: Arc<dyn TokenStore>) -> Result<Self> {
         let base_url = base_url.trim().trim_end_matches('/').to_string();
         let parsed = Url::parse(&base_url).map_err(|_| NexoraError::Validation("cloud URL is not valid".into()))?;
-        let local_dev = matches!(parsed.host_str(), Some("localhost") | Some("127.0.0.1"));
+        let local_dev = is_loopback_host(parsed.host_str());
         if parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_dev) {
             return Err(NexoraError::Validation(
-                "cloud URL must use HTTPS (HTTP is allowed only for localhost development)".into(),
+                "cloud URL must use HTTPS (HTTP is allowed only for loopback development)".into(),
             ));
         }
         Ok(Self { base_url, http, tokens })
@@ -267,12 +306,43 @@ mod tests {
     }
 
     #[test]
-    fn cloud_url_must_be_https_except_localhost() {
+    fn cloud_url_must_be_https_except_loopback_hosts() {
         let http = FakeHttp::new(vec![]);
         let store = Arc::new(MemoryTokenStore::default());
-        assert!(CloudContext::new("http://nexora.example", http.clone(), store.clone()).is_err());
-        assert!(CloudContext::new("http://127.0.0.1:8000", http.clone(), store.clone()).is_ok());
-        assert!(CloudContext::new("https://nexora.example/", http, store).is_ok());
+        for blocked in [
+            "http://nexora.example",
+            "http://192.168.1.10:8000",
+            "http://127.0.0.1.evil.example",
+            "http://localhost.evil.example",
+            "ftp://localhost",
+        ] {
+            assert!(CloudContext::new(blocked, http.clone(), store.clone()).is_err(), "{blocked} must be rejected");
+        }
+        for allowed in ["http://127.0.0.1:8000", "http://localhost:8000", "http://[::1]:8000", "https://nexora.example/"] {
+            assert!(CloudContext::new(allowed, http.clone(), store.clone()).is_ok(), "{allowed} must be allowed");
+        }
+    }
+
+    #[test]
+    fn resolve_cloud_url_prefers_runtime_then_build_time_and_requires_https_in_release() {
+        assert_eq!(resolve_cloud_url(None, None, true).unwrap(), DEFAULT_LOCAL_CLOUD_URL);
+        let missing = resolve_cloud_url(None, None, false).unwrap_err().to_string();
+        assert!(missing.contains("NEXORA_CLOUD_URL"), "{missing}");
+        assert_eq!(
+            resolve_cloud_url(None, Some("https://api.nexora.example"), false).unwrap(),
+            "https://api.nexora.example"
+        );
+        assert!(resolve_cloud_url(None, Some("http://api.nexora.example"), false).is_err());
+        assert!(resolve_cloud_url(None, Some("http://127.0.0.1:8000"), false).is_err(), "release builds must use https");
+        assert_eq!(
+            resolve_cloud_url(Some("https://override.example"), Some("https://api.nexora.example"), false).unwrap(),
+            "https://override.example"
+        );
+        assert_eq!(
+            resolve_cloud_url(Some("   "), Some("https://api.nexora.example"), true).unwrap(),
+            "https://api.nexora.example"
+        );
+        assert_eq!(resolve_cloud_url(None, Some("http://localhost:8000"), true).unwrap(), "http://localhost:8000");
     }
 
     #[test]

@@ -27,8 +27,8 @@ docs/                  Architecture, database, API, development, security, and c
 
 | Area | What was verified | Evidence |
 | --- | --- | --- |
-| Rust core (`nexora-core`) | SQLite migrations (incl. separate official platform playtime and profile images), library and ownership separation, launcher command building, session tracker, playtime aggregation, sync outbox/conflict rules, profile/preferences/wishlist including picture and banner validation, keychain credential vault seam, catalog cache, theme validation, extension runtime limits | `cargo test -p nexora-core -- --test-threads=1` → **87 passed** |
-| Cloud API (`services/cloud`) | Auth, device sessions, sync push/pull, social privacy, discovery, registry, migrations, database-backed rate limits (429 + `Retry-After`), avatar and banner upload/serve | `pytest -q` → **40 passed, 6 warnings** (SQLite test database) |
+| Rust core (`nexora-core`) | SQLite migrations (incl. separate official platform playtime and profile images), library and ownership separation, launcher command building, session tracker, playtime aggregation, sync outbox/conflict rules, profile/preferences/wishlist including picture and banner validation, keychain credential vault seam, catalog cache, theme validation, extension runtime limits | `cargo test -p nexora-core -- --test-threads=1` → **88 passed** |
+| Cloud API (`services/cloud`) | Auth, device sessions, sync push/pull, social privacy, discovery, registry, migrations, database-backed rate limits (429 + `Retry-After`), avatar and banner upload/serve, Vercel serverless entry, startup config checks, CORS allowlist, security headers, secret redaction | `pytest -q` → **61 passed, 6 warnings** (SQLite test database) |
 | Web client | All nine pages, auth, command palette, dialogs, theme switching, light/dark modes, responsive layout at 390 / 820 / 1440 px, profile picture/banner picking and resize rules | `tsc --noEmit` clean; `vitest run` → **96 passed** in 16 files; `vite build` succeeds; no-key first-launch, optional Steam key flow, and profile image flow covered by tests |
 | Brand | Rebuilt feather logo (plum + acid lime on dark) with SVG app icon, small icon, monochrome light/dark, on-dark/on-light tiles, vector NEXORA wordmark, PNG exports, and Windows `.ico`/`.icns` icons | `assets/branding/`, `apps/desktop/public/branding/`, `apps/desktop/src-tauri/icons/`; `node scripts/generate-brand-assets.mjs`; `npx tauri icon` |
 | Backend live process | Not verified. Only the test client against the test database ran. | — |
@@ -92,8 +92,11 @@ python -m venv .venv
 .venv/bin/pip install -r services/cloud/requirements-dev.txt
 
 cd services/cloud
+export NEXORA_DATABASE_URL=sqlite:///./nexora-cloud.db   # PostgreSQL in production
+# NEXORA_JWT_SECRET is required: python -c "import secrets; print(secrets.token_urlsafe(48))"
+export NEXORA_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 ../../.venv/bin/alembic upgrade head
-../../.venv/bin/uvicorn app.main:app --reload --port 8000
+../../.venv/bin/uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
 Tests:
@@ -103,7 +106,7 @@ cd services/cloud
 ../../.venv/bin/python -m pytest -q
 ```
 
-Configuration uses `NEXORA_`-prefixed environment variables. See `services/cloud/.env.example`. In production, `NEXORA_JWT_SECRET` must be replaced and `NEXORA_DATABASE_URL` must point to PostgreSQL.
+Configuration uses `NEXORA_`-prefixed environment variables. See `services/cloud/.env.example`. `NEXORA_DATABASE_URL` and `NEXORA_JWT_SECRET` have no built-in defaults. In production the API refuses to start when `NEXORA_JWT_SECRET` is missing, shorter than 32 characters, or still the development placeholder, or when `NEXORA_DATABASE_URL` is not PostgreSQL. For Vercel + Supabase deployment, see [Deploying the cloud API](docs/DEPLOY.md).
 
 ## Desktop client checks
 
@@ -127,6 +130,7 @@ npx vite build
 - [Architecture](docs/ARCHITECTURE.md) — modules, seams, local/cloud split, decisions
 - [Database](docs/DATABASE.md) — local SQLite schema, cloud schema, ERD, sync fields
 - [API](docs/API.md) — cloud endpoints and sync contract
+- [Deploy](docs/DEPLOY.md) — Vercel serverless + Supabase Postgres steps and after-deploy checklist
 - [Windows build](BUILD-WINDOWS.md) — Windows prerequisites, build/run commands, runtime behavior, QA checklist
 - [Development](docs/DEVELOPMENT.md) — setup, native prerequisites, test commands, CI
 - [Security](docs/SECURITY.md) — threat model, token handling, sandbox, reporting
