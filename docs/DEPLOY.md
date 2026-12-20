@@ -6,7 +6,9 @@ All values below are **placeholders**. Never commit real secrets, connection str
 
 ## What the deployment relies on
 
-- `services/cloud/api/index.py` exports the FastAPI ASGI app as `app`. `services/cloud/vercel.json` sends every path to that function. `services/cloud/.python-version` selects Python 3.12.
+- `services/cloud/main.py` defines the FastAPI instance `app` at the project root (the Root Directory `services/cloud`). Vercel's FastAPI preset finds it and serves the whole app as one function. Every request keeps its original path.
+- `services/cloud/vercel.json` only sets the maximum duration for `main.py`. It must **not** contain a catch-all `rewrites` rule: a rewrite sends the path `/api/index` (the entry file path) to the app, so FastAPI matches no route and every path returns `404` with `{"detail":"Not Found"}`.
+- `services/cloud/.python-version` selects Python 3.12.
 - `services/cloud/requirements.txt` is installed by Vercel for the function.
 - Production PostgreSQL uses SQLAlchemy `NullPool` with psycopg server-side prepared statements disabled, so no connection is held between serverless invocations and PgBouncer transaction pooling works. Point `NEXORA_DATABASE_URL` at the **pooled** connection string.
 - Rate limiting and all other state live in PostgreSQL. Nothing is kept in process memory, and there is no in-process scheduler.
@@ -56,7 +58,7 @@ Migrations read only `NEXORA_DATABASE_URL`; they do not need `NEXORA_JWT_SECRET`
 
 1. Push the repository to GitHub (this repo).
 2. In Vercel: **Add New → Project → Import Git Repository** and choose the Nexora repository.
-3. Set **Root Directory** to `services/cloud`. Leave **Framework Preset** as **Other** and leave the build/output commands empty. Vercel detects `api/index.py` as a Python function and uses `vercel.json` for rewrites.
+3. Set **Root Directory** to `services/cloud` and **Framework Preset** to **FastAPI**. Leave the build/output commands empty. Vercel finds the `app` instance in `main.py` at the project root and sends every request to it with its original path. Do not add rewrites or an `api/` function file.
 4. Under **Settings → Environment Variables** (Production, and Preview if you use it), add:
 
    | Variable | Value |
@@ -112,7 +114,8 @@ Local development against the local API does not need this: `uvicorn` on `http:/
 Run these after the deploy. Use test accounts you do not mind keeping in the database.
 
 1. **Health and headers**
-   - `GET https://<your-project>.vercel.app/api/v1/health` returns `{"status":"ok", ..., "database":"reachable"}`.
+   - `GET https://<your-project>.vercel.app/health` returns `200` with `{"status":"ok","version":"..."}`.
+   - `GET https://<your-project>.vercel.app/api/v1/health` returns `200` with `{"status":"ok", ..., "database":"reachable"}`.
    - The response includes `x-content-type-options: nosniff`, `x-frame-options: DENY`, `referrer-policy: no-referrer`, and (over HTTPS) `strict-transport-security: max-age=31536000; includeSubDomains`.
    - In production, `/docs` and `/openapi.json` return `404`.
 2. **Register** — `POST /api/v1/auth/register` with `{"email":"<test-email-1>","password":"<10+ char password with a letter and a digit>","displayName":"Test One","deviceName":"Checklist","platform":"windows"}` returns `201` with `accessToken` and `refreshToken`.
@@ -127,6 +130,7 @@ Run these after the deploy. Use test accounts you do not mind keeping in the dat
 - **Rotate `NEXORA_JWT_SECRET`** in Vercel and redeploy. All access tokens signed with the old secret stop working; users sign in again. Rate limit counters and data are unaffected.
 - **Rotate the Supabase database password** in Supabase, then update `NEXORA_DATABASE_URL` in Vercel and redeploy.
 - **Migrations** — after pulling new code with a new Alembic revision, re-run step 2 with the session pooler URL before deploying the new API version.
+- **Every route returns `404` with `{"detail":"Not Found"}`** while the response has the Nexora security headers: the request reaches FastAPI with the wrong path. Check that `vercel.json` has no `rewrites` rule and that the project uses the **FastAPI** preset with `main.py` at the project root. The app must be served from `main.py` (`app = create_app()`), not from a rewritten file path.
 - **`RuntimeError: NEXORA_JWT_SECRET ...`** at startup means the Vercel environment variable is missing, short, or still the development placeholder.
 - **`RuntimeError: production must use PostgreSQL ...`** means `NEXORA_DATABASE_URL` is missing or still points at SQLite.
 - If every client shares one login rate limit, check that `NEXORA_TRUST_PROXY_HEADERS=true` is set on Vercel; without it the API sees only the proxy address.

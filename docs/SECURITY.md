@@ -38,7 +38,7 @@
 ## Reporting and known risks
 
 - Native packaging output, code signing, and auto-updater are not configured or verified. The Tauri shell source and configs exist, but no Windows build was produced in this workspace; build and test on Windows before shipping.
-- Cloud live deployment with PostgreSQL and TLS was not exercised here. The Vercel serverless entry (`api/index.py`, `vercel.json`) and Supabase steps in [DEPLOY.md](DEPLOY.md) are prepared but have not been run against live Vercel/Supabase projects. Validate migrations, cookie-free token storage, reverse-proxy headers, and the after-deploy checklist before production use.
+- Cloud live deployment with PostgreSQL and TLS was not exercised here. The Vercel serverless entry (`main.py` at the project root for the FastAPI preset, plus `vercel.json` with no path rewrites, since a catch-all rewrite changes the path FastAPI sees and makes every route return 404) and Supabase steps in [DEPLOY.md](DEPLOY.md) are prepared; validate migrations, the after-deploy checklist, and reverse-proxy headers against the live project before production use.
 - Object storage for future artwork/backups has no design or encryption at rest yet; add it with per-user access control and short-lived signed URLs.
 - Local SQLite is not encrypted. If local database confidentiality is required, use OS full-disk encryption or add SQLCipher with an OS-keyring-held key.
 
