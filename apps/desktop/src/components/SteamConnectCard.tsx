@@ -3,8 +3,34 @@ import { useState } from "react";
 import { formatRelative } from "../lib/format";
 import { useApp, useSnapshot } from "../state/AppContext";
 
+const STEAM_WARNINGS_KEY = "nexora.steam-warnings.v1";
+
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function readSavedWarnings(accountId: string | null | undefined): string[] {
+  try {
+    const raw = localStorage.getItem(STEAM_WARNINGS_KEY);
+    if (!raw) return [];
+    const saved = JSON.parse(raw) as { accountId?: string; warnings?: unknown };
+    if (saved.accountId !== accountId || !Array.isArray(saved.warnings)) return [];
+    return saved.warnings.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  } catch {
+    return [];
+  }
+}
+
+function saveWarnings(accountId: string, warnings: string[]): void {
+  try {
+    if (warnings.length === 0) {
+      localStorage.removeItem(STEAM_WARNINGS_KEY);
+    } else {
+      localStorage.setItem(STEAM_WARNINGS_KEY, JSON.stringify({ accountId, warnings }));
+    }
+  } catch {
+    // Warnings still stay visible for this session when storage is unavailable.
+  }
 }
 
 /**
@@ -18,6 +44,7 @@ export function SteamConnectCard() {
   const [error, setError] = useState<string | null>(null);
   const account =
     snapshot.platformAccounts.find((item) => item.platform === "steam" && item.connectionState === "connected") ?? null;
+  const [warnings, setWarnings] = useState<string[]>(() => readSavedWarnings(account?.externalAccountId));
 
   const connect = async () => {
     if (busy) return;
@@ -25,6 +52,9 @@ export function SteamConnectCard() {
     setError(null);
     try {
       const report = await bridge.connectSteamWeb();
+      const reportWarnings = report.warnings ?? [];
+      setWarnings(reportWarnings);
+      saveWarnings(report.accountId, reportWarnings);
       await refresh();
       toast(
         `Steam connected as ${report.displayName}. ${report.ownedGames} owned ${report.ownedGames === 1 ? "game" : "games"} saved to your library.`,
@@ -49,6 +79,9 @@ export function SteamConnectCard() {
     setError(null);
     try {
       const report = await bridge.refreshSteamWeb();
+      const reportWarnings = report.warnings ?? [];
+      setWarnings(reportWarnings);
+      saveWarnings(report.accountId, reportWarnings);
       await refresh();
       toast(
         `Steam library refreshed: ${report.ownedGames} owned ${report.ownedGames === 1 ? "game" : "games"} in your library.`,
@@ -72,6 +105,8 @@ export function SteamConnectCard() {
     setError(null);
     try {
       await bridge.disconnectSteam();
+      setWarnings([]);
+      saveWarnings("", []);
       await refresh();
       toast("Steam disconnected. Sign-in details were removed from this PC. Saved games stay in your Library.", "success");
     } catch (caught) {
@@ -133,6 +168,17 @@ export function SteamConnectCard() {
         <div className="callout danger steam-connect-error" role="alert">
           <CircleAlert size={15} aria-hidden="true" />
           <span>{error}</span>
+        </div>
+      ) : null}
+
+      {warnings.length > 0 ? (
+        <div className="callout warning steam-connect-warning" role="status">
+          <CircleAlert size={15} aria-hidden="true" />
+          <span>
+            {warnings.map((warning, index) => (
+              <span key={`${index}-${warning}`}>{index > 0 ? " " : ""}{warning}</span>
+            ))}
+          </span>
         </div>
       ) : null}
     </div>

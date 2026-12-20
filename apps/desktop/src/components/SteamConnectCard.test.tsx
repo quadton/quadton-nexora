@@ -79,6 +79,25 @@ describe("SteamConnectCard", () => {
     expect(screen.getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
   });
 
+  it("shows Steam sync warnings in the card when play time could not be loaded", async () => {
+    const user = userEvent.setup();
+    const base = await baseSnapshot();
+    const refreshSteamWeb = vi.fn(async () => ({
+      accountId: "76561198000000001",
+      displayName: "Nova",
+      ownedGames: 12,
+      playtimeGames: 0,
+      syncedAt: base.profile.updatedAt,
+      warnings: ["Steam did not share play time. Owned games were kept with no play time."],
+    }));
+    renderCard(connectedSnapshot(base), { refreshSteamWeb });
+
+    await user.click(await screen.findByRole("button", { name: "Refresh now" }));
+
+    expect(await screen.findByText(/Steam did not share play time\./)).toBeInTheDocument();
+    expect(refreshSteamWeb).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a clear error when Steam asks the user to sign in again", async () => {
     const user = userEvent.setup();
     const base = await baseSnapshot();

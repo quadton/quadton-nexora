@@ -12,6 +12,7 @@ use crate::models::{
     normalize_title, rfc3339, BacklogStatus, Collection, DiscoveredGame, GameDetail, GameSummary, Installation,
     LaunchMethod, LaunchProfile, LibraryFilter, Platform, PlatformPresence, Tag,
 };
+use crate::steam_web::is_placeholder_title;
 use crate::sync;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -167,7 +168,30 @@ impl Library {
                 )
                 .optional()?;
             let game_id = match game_id {
-                Some(id) => id,
+                Some(id) => {
+                    if platform == Platform::Steam {
+                        if let Ok(appid) = game.platform_game_id.trim().parse::<u32>() {
+                            let stored_title: Option<String> = tx
+                                .query_row("SELECT canonical_title FROM games WHERE id = ?1", [&id], |row| row.get(0))
+                                .optional()?;
+                            let stored_is_placeholder = stored_title
+                                .as_deref()
+                                .is_some_and(|title| is_placeholder_title(appid, title));
+                            if stored_is_placeholder && !is_placeholder_title(appid, &game.title) {
+                                let new_title = game.title.trim();
+                                tx.execute(
+                                    "UPDATE games SET canonical_title = ?1, sort_title = ?2, updated_at = ?3 WHERE id = ?4",
+                                    params![new_title, normalize_title(new_title), timestamp, id],
+                                )?;
+                                tx.execute(
+                                    "UPDATE game_identities SET title = ?1, updated_at = ?2 WHERE platform = ?3 AND platform_game_id = ?4",
+                                    params![new_title, timestamp, platform.as_str(), game.platform_game_id],
+                                )?;
+                            }
+                        }
+                    }
+                    id
+                }
                 None => {
                     // An owned game may be installed under another platform's identity.
                     // Link by normalized title; otherwise create a new canonical game.
@@ -196,9 +220,9 @@ impl Library {
                 }
             };
             if let Some(cover_url) = game.cover_url.as_deref().map(str::trim).filter(|url| !url.is_empty()) {
-                // Fill a missing cover only; richer local metadata is never overwritten.
+                // Fill a missing or blank cover only; richer local metadata is never overwritten.
                 tx.execute(
-                    "UPDATE games SET cover_url = COALESCE(cover_url, ?1) WHERE id = ?2",
+                    "UPDATE games SET cover_url = CASE WHEN cover_url IS NULL OR trim(cover_url) = '' THEN ?1 ELSE cover_url END WHERE id = ?2",
                     params![cover_url, game_id],
                 )?;
             }
@@ -245,7 +269,10 @@ impl Library {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
-            .filter_map(|(id, title)| Some((id.trim().parse::<u32>().ok()?, title)))
+            .filter_map(|(id, title)| {
+                let appid = id.trim().parse::<u32>().ok()?;
+                (!is_placeholder_title(appid, &title)).then_some((appid, title))
+            })
             .collect())
     }
 
