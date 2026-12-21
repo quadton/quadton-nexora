@@ -138,7 +138,7 @@ export function InsightsPage() {
                     <button type="button" className="top-game-row" onClick={() => snapshot.games.some((item) => item.id === game.gameId) && openGame(game.gameId)}>
                       <span className="top-rank mono">{index + 1}</span>
                       <span className="cover-art top-art">
-                        <GameArtwork artKey={summary?.artKey} accentColor={summary?.accentColor} title={game.title} />
+                        <GameArtwork artKey={summary?.artKey} accentColor={summary?.accentColor} title={game.title} coverUrl={game.coverUrl ?? summary?.coverUrl} />
                       </span>
                       <span className="top-copy">
                         <strong>{game.title}</strong>

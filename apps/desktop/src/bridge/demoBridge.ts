@@ -783,6 +783,10 @@ export class DemoBridge {
     return this.previewSteamReport();
   }
 
+  async repairSteamMetadata(): Promise<{ checked: number; updated: number; remaining: number; warnings: string[] }> {
+    return { checked: 0, updated: 0, remaining: 0, warnings: [] };
+  }
+
   async disconnectSteam(): Promise<void> {
     this.state.steamConnected = false;
     this.state.steamLastSyncedAt = null;

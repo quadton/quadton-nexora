@@ -417,6 +417,13 @@ export interface SteamWebSyncReport {
   warnings?: string[];
 }
 
+export interface SteamMetadataReport {
+  checked: number;
+  updated: number;
+  remaining: number;
+  warnings?: string[];
+}
+
 export interface ActiveSession {
   gameId: string;
   startedAt: string;

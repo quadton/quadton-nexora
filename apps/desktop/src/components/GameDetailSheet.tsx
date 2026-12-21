@@ -198,7 +198,7 @@ export function GameDetailSheet() {
         {game ? (
           <div className="detail-hero">
             <div className="detail-hero-art cover-art">
-              <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} />
+              <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} coverUrl={game.coverUrl} />
             </div>
             <div className="detail-hero-scrim" aria-hidden="true" />
             <button type="button" className="icon-button bordered detail-close" onClick={closeGame} aria-label="Close game details">

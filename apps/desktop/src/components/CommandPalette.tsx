@@ -6,7 +6,7 @@ import { NAV_ICONS } from "../navIcons";
 import { useApp, useSnapshot } from "../state/AppContext";
 import { GameArtwork } from "./GameArtwork";
 
-type PaletteItem = { kind: "page"; id: PageId; label: string; sub: string } | { kind: "game"; id: string; label: string; sub: string; artKey?: string | null; accentColor?: string | null };
+type PaletteItem = { kind: "page"; id: PageId; label: string; sub: string } | { kind: "game"; id: string; label: string; sub: string; artKey?: string | null; accentColor?: string | null; coverUrl?: string | null };
 
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, navigate, openGame } = useApp();
@@ -47,6 +47,7 @@ export function CommandPalette() {
       sub: `${game.genres.slice(0, 2).join(" · ") || "Game"} · ${game.installed ? "Installed" : game.ownershipVerified ? "Owned" : "In library"}`,
       artKey: game.artKey,
       accentColor: game.accentColor,
+      coverUrl: game.coverUrl,
     }));
     return [...pages, ...games];
   }, [query, snapshot.games]);
@@ -166,7 +167,7 @@ export function CommandPalette() {
                 onClick={() => execute(item)}
               >
                 <span className="command-item-icon art cover-art" aria-hidden="true">
-                  <GameArtwork artKey={item.artKey as never} accentColor={item.accentColor} title={item.label} />
+                  <GameArtwork artKey={item.artKey as never} accentColor={item.accentColor} title={item.label} coverUrl={item.coverUrl} />
                 </span>
                 <span className="command-item-copy">
                   <strong>{item.label}</strong>

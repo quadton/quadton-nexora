@@ -1775,7 +1775,8 @@ input[type="range"] {
   isolation: isolate;
 }
 
-.cover-art svg {
+.cover-art svg,
+.cover-art img {
   transition: transform 520ms var(--nx-ease);
 }
 

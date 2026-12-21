@@ -27,8 +27,8 @@ use nexora_core::monitor::{SessionTracker, SystemProcessProbe, TRACKER_INTERVAL_
 use nexora_core::preferences::{DashboardWidget, ProfileImageKind, WishlistInput};
 use nexora_core::secrets::{KeyringSecretStore, SteamCredentialVault, SteamCredentials};
 use nexora_core::steam_web::{
-    keyring_steam_web_session_vault, mark_steam_disconnected, SteamWebSession, SteamWebSessionVault,
-    SteamWebSyncReport, WebviewCookie, STEAM_LOGIN_URL,
+    keyring_steam_web_session_vault, mark_steam_disconnected, SteamMetadataReport, SteamWebSession,
+    SteamWebSessionVault, SteamWebSyncReport, WebviewCookie, STEAM_LOGIN_URL,
 };
 use nexora_core::sync::SyncEngine;
 use nexora_core::token_store::KeyringTokenStore;
@@ -516,6 +516,16 @@ fn refresh_steam_web(state: State<'_, AppState>) -> CoreResult<SteamWebSyncRepor
     }
 }
 
+/// One read-only public lookup for saved Steam games with a placeholder title or no artwork.
+/// Runs only when the library loads and Steam is connected. No cookies are sent.
+#[tauri::command(async)]
+fn repair_steam_metadata(state: State<'_, AppState>) -> CoreResult<SteamMetadataReport> {
+    if state.steam_session_vault.load()?.is_none() {
+        return Ok(SteamMetadataReport::default());
+    }
+    state.core.repair_steam_metadata(Utc::now())
+}
+
 /// Deletes the Steam session cookies from the OS credential store. Local games stay.
 #[tauri::command]
 fn disconnect_steam(state: State<'_, AppState>) -> CoreResult<()> {
@@ -834,6 +844,7 @@ pub fn run() {
             connect_steam_ownership,
             connect_steam_web,
             refresh_steam_web,
+            repair_steam_metadata,
             disconnect_steam,
             add_manual_game,
             create_collection,

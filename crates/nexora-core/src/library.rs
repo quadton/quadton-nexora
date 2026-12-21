@@ -12,7 +12,7 @@ use crate::models::{
     normalize_title, rfc3339, BacklogStatus, Collection, DiscoveredGame, GameDetail, GameSummary, Installation,
     LaunchMethod, LaunchProfile, LibraryFilter, Platform, PlatformPresence, Tag,
 };
-use crate::steam_web::is_placeholder_title;
+use crate::steam_web::{is_placeholder_title, ICON_BASE, STEAM_FALLBACK_TITLE};
 use crate::sync;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -57,6 +57,21 @@ impl ManualGameInput {
         }
         Ok(())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SteamMetadataTarget {
+    pub appid: u32,
+    pub title: String,
+    pub needs_name: bool,
+    pub needs_cover: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SteamMetadataUpdate {
+    pub appid: u32,
+    pub title: Option<String>,
+    pub cover_url: Option<String>,
 }
 
 #[derive(Clone)]
@@ -177,8 +192,16 @@ impl Library {
                             let stored_is_placeholder = stored_title
                                 .as_deref()
                                 .is_some_and(|title| is_placeholder_title(appid, title));
-                            if stored_is_placeholder && !is_placeholder_title(appid, &game.title) {
-                                let new_title = game.title.trim();
+                            let new_title = game.title.trim();
+                            let new_is_placeholder = is_placeholder_title(appid, new_title);
+                            let stored_title_changed = stored_title
+                                .as_deref()
+                                .map(str::trim)
+                                .is_some_and(|title| title != new_title);
+                            if stored_is_placeholder
+                                && stored_title_changed
+                                && (!new_is_placeholder || new_title == STEAM_FALLBACK_TITLE)
+                            {
                                 tx.execute(
                                     "UPDATE games SET canonical_title = ?1, sort_title = ?2, updated_at = ?3 WHERE id = ?4",
                                     params![new_title, normalize_title(new_title), timestamp, id],
@@ -195,13 +218,24 @@ impl Library {
                 None => {
                     // An owned game may be installed under another platform's identity.
                     // Link by normalized title; otherwise create a new canonical game.
-                    let by_title: Option<String> = tx
-                        .query_row(
+                    // Steam apps without a real name must never merge with each other by the shared
+                    // fallback title.
+                    let unresolved_steam = platform == Platform::Steam
+                        && game
+                            .platform_game_id
+                            .trim()
+                            .parse::<u32>()
+                            .is_ok_and(|appid| is_placeholder_title(appid, &game.title));
+                    let by_title: Option<String> = if unresolved_steam {
+                        None
+                    } else {
+                        tx.query_row(
                             "SELECT id FROM games WHERE sort_title = ?1 LIMIT 1",
                             [normalize_title(&game.title)],
                             |row| row.get(0),
                         )
-                        .optional()?;
+                        .optional()?
+                    };
                     let id = by_title.unwrap_or_else(|| Uuid::new_v4().to_string());
                     let already_exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM games WHERE id = ?1)", [&id], |row| row.get(0))?;
                     if !already_exists {
@@ -274,6 +308,101 @@ impl Library {
                 (!is_placeholder_title(appid, &title)).then_some((appid, title))
             })
             .collect())
+    }
+
+    /// Steam rows that still show a placeholder title or have no usable cover image. Used for a
+    /// read-only repair pass on library load and Refresh.
+    pub fn steam_metadata_targets(&self) -> Result<Vec<SteamMetadataTarget>> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT gi.platform_game_id, g.canonical_title, g.cover_url
+             FROM game_identities gi JOIN games g ON g.id = gi.game_id
+             WHERE gi.platform = 'steam' ORDER BY gi.platform_game_id",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, title, cover_url)| {
+                let appid = id.trim().parse::<u32>().ok()?;
+                let needs_name = is_placeholder_title(appid, &title);
+                let needs_cover = cover_url
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|url| !url.is_empty())
+                    .is_none_or(|url| url.starts_with(ICON_BASE));
+                (needs_name || needs_cover).then_some(SteamMetadataTarget {
+                    appid,
+                    title,
+                    needs_name,
+                    needs_cover,
+                })
+            })
+            .collect())
+    }
+
+    /// Applies repaired Steam titles and covers. Real user or local metadata is never overwritten;
+    /// only placeholder titles and missing/legacy icon covers are replaced.
+    pub fn apply_steam_metadata(&self, updates: &[SteamMetadataUpdate], now: DateTime<Utc>) -> Result<usize> {
+        if updates.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.db.lock()?;
+        let tx = conn.transaction()?;
+        let timestamp = rfc3339(now);
+        let mut changed = 0usize;
+        for update in updates {
+            let row: Option<(String, String, String, String, Option<String>)> = tx
+                .query_row(
+                    "SELECT gi.id, gi.game_id, g.canonical_title, gi.title, g.cover_url
+                     FROM game_identities gi JOIN games g ON g.id = gi.game_id
+                     WHERE gi.platform = 'steam' AND gi.platform_game_id = ?1",
+                    [update.appid.to_string()],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                )
+                .optional()?;
+            let Some((identity_id, game_id, canonical_title, identity_title, cover_url)) = row else {
+                continue;
+            };
+            let mut game_changed = false;
+            if let Some(new_title) = update.title.as_deref().map(str::trim).filter(|title| !title.is_empty()) {
+                let accepted = !is_placeholder_title(update.appid, new_title) || new_title == STEAM_FALLBACK_TITLE;
+                if accepted && is_placeholder_title(update.appid, &canonical_title) && canonical_title.trim() != new_title {
+                    tx.execute(
+                        "UPDATE games SET canonical_title = ?1, sort_title = ?2, updated_at = ?3 WHERE id = ?4",
+                        params![new_title, normalize_title(new_title), timestamp, game_id],
+                    )?;
+                    game_changed = true;
+                }
+                if accepted && is_placeholder_title(update.appid, &identity_title) && identity_title.trim() != new_title {
+                    tx.execute(
+                        "UPDATE game_identities SET title = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![new_title, timestamp, identity_id],
+                    )?;
+                    game_changed = true;
+                }
+            }
+            if let Some(new_cover) = update.cover_url.as_deref().map(str::trim).filter(|url| url.starts_with("https://")) {
+                let current = cover_url.as_deref().map(str::trim).filter(|url| !url.is_empty());
+                let cover_missing = current.is_none() || current.is_some_and(|url| url.starts_with(ICON_BASE));
+                if cover_missing && current != Some(new_cover) {
+                    tx.execute(
+                        "UPDATE games SET cover_url = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![new_cover, timestamp, game_id],
+                    )?;
+                    game_changed = true;
+                }
+            }
+            if game_changed {
+                changed += 1;
+                sync::enqueue_library_game_tx(&tx, &game_id, now)?;
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
     }
 
     /// Sets the connection state of an existing platform account (for example `expired` or

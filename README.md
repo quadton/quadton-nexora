@@ -132,7 +132,7 @@ cd services/cloud
 
 On Windows, use `.venv\Scripts\` instead of `.venv/bin/`, or follow [BUILD-WINDOWS.md](BUILD-WINDOWS.md). Settings use `NEXORA_`-prefixed environment variables; see `services/cloud/.env.example`.
 
-**Current checks:** 107 Rust core tests pass, 101 Vitest tests pass, and the cloud API test suite passes.
+**Current checks:** 113 Rust core tests pass, 107 Vitest tests pass, and the cloud API test suite passes.
 
 ## Documentation
 

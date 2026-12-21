@@ -18,6 +18,7 @@ export function fakeBridge(snapshot: AppSnapshot, overrides: Record<string, unkn
     connectSteamOwnership: vi.fn(),
     connectSteamWeb: vi.fn(),
     refreshSteamWeb: vi.fn(),
+    repairSteamMetadata: vi.fn(async () => ({ checked: 0, updated: 0, remaining: 0, warnings: [] })),
     disconnectSteam: vi.fn(async () => {}),
     getActiveSession: vi.fn(async () => null),
     updateProfile: vi.fn(async () => {}),

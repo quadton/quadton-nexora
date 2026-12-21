@@ -1,11 +1,19 @@
-import { memo, useId, type ReactNode } from "react";
+import { memo, useId, useState, type ReactNode } from "react";
 import type { ArtKey } from "../types";
 
 interface GameArtworkProps {
   artKey?: ArtKey | null;
   accentColor?: string | null;
   title: string;
+  /** Remote cover image URL. Only https URLs are loaded; failures fall back to the SVG art. */
+  coverUrl?: string | null;
   className?: string;
+}
+
+function safeCoverUrl(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed || !/^https:\/\//i.test(trimmed)) return null;
+  return trimmed;
 }
 
 /**
@@ -13,7 +21,7 @@ interface GameArtworkProps {
  * assets, and crisp at any density. Each key has its own composition so covers stay
  * recognizable in the grid, hero, backlog, and insights views.
  */
-function GameArtworkInner({ artKey, accentColor, title, className }: GameArtworkProps) {
+function GameArtworkSvg({ artKey, accentColor, title, className }: GameArtworkProps) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, "");
   const id = (name: string) => `${uid}-${name}`;
@@ -631,6 +639,28 @@ function GameArtworkInner({ artKey, accentColor, title, className }: GameArtwork
       {scene}
     </svg>
   );
+}
+
+function GameArtworkInner({ coverUrl, ...props }: GameArtworkProps) {
+  const cover = safeCoverUrl(coverUrl);
+  const [failedCover, setFailedCover] = useState<string | null>(null);
+  if (cover && failedCover !== cover) {
+    return (
+      <img
+        className={props.className}
+        src={cover}
+        alt=""
+        role="img"
+        aria-label={`Cover artwork for ${props.title}`}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedCover(cover)}
+        style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
+      />
+    );
+  }
+  return <GameArtworkSvg {...props} />;
 }
 
 export const GameArtwork = memo(GameArtworkInner);

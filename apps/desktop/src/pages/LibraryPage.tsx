@@ -21,6 +21,7 @@ import { GameArtwork } from "../components/GameArtwork";
 import { Modal } from "../components/Modal";
 import { useElementSize } from "../hooks/useElementSize";
 import { formatPlaytime } from "../lib/format";
+import { countUnresolvedSteamGames } from "../lib/steam";
 import { computeVirtualGrid, columnsForWidth } from "../lib/virtual";
 import { PLATFORM_LABELS, PLATFORM_SHORT } from "../data/platforms";
 import type { GameSummary, Platform, PlatformPresence, ScanReport } from "../types";
@@ -62,7 +63,7 @@ function GameCard({
     <article className="game-card" role="listitem">
       <button type="button" className="game-card-main" onClick={() => onOpen(game.id)} aria-label={`Open ${game.title}. ${game.installed ? "Installed" : "Not installed"}${game.ownershipVerified ? ", ownership verified" : ""}.`}>
         <span className="cover-art game-cover">
-          <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} />
+          <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} coverUrl={game.coverUrl} />
         </span>
         <span className="game-body">
           <span className="game-title">{game.title}</span>
@@ -125,7 +126,7 @@ function GameListRow({
     <article className="game-list-row" role="listitem">
       <button type="button" className="game-list-open" onClick={() => onOpen(game.id)} aria-label={`Open ${game.title}`}>
         <span className="cover-art game-list-art">
-          <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} />
+          <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} coverUrl={game.coverUrl} />
         </span>
         <span className="game-list-copy">
           <strong>{game.title}</strong>
@@ -539,6 +540,7 @@ export function LibraryPage() {
 
   const visibleGames = filtered.slice(windowed.startIndex, windowed.endIndex);
   const steamAccount = snapshot.platformAccounts.find((account) => account.platform === "steam" && account.connectionState === "connected") ?? null;
+  const unresolvedSteamGames = countUnresolvedSteamGames(snapshot.games);
 
   return (
     <div className="page library-page">
@@ -577,7 +579,12 @@ export function LibraryPage() {
               {steamAccount ? (
                 <>
                   <strong>Steam account:</strong> {steamAccount.displayName ?? "Connected"} · {steamAccount.verifiedGames} owned{" "}
-                  {steamAccount.verifiedGames === 1 ? "game" : "games"} added.
+                  {steamAccount.verifiedGames === 1 ? "game" : "games"} added.{" "}
+                  {unresolvedSteamGames > 0 ? (
+                    <span className="library-steam-note" role="status">
+                      Steam did not return names for {unresolvedSteamGames} owned {unresolvedSteamGames === 1 ? "game" : "games"}. They show as “Steam game”. Check your internet connection, then press Refresh now in Settings → Steam.
+                    </span>
+                  ) : null}
                 </>
               ) : (
                 <>

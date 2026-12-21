@@ -42,7 +42,7 @@ use crate::library::{ImportSummary, Library};
 use crate::models::{rfc3339, OwnershipReport, Platform, ScanReport};
 use crate::playtime::PlaytimeService;
 use crate::preferences::PreferencesService;
-use crate::steam_web::{sync_steam_web_library, SteamWebService, SteamWebSession, SteamWebSyncReport};
+use crate::steam_web::{repair_steam_metadata, sync_steam_web_library, SteamMetadataReport, SteamWebService, SteamWebSession, SteamWebSyncReport};
 use crate::themes::ThemeService;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -155,6 +155,12 @@ impl NexoraCore {
         now: DateTime<Utc>,
     ) -> Result<SteamWebSyncReport> {
         sync_steam_web_library(&self.library, &self.db, &self.steam_web, session, now)
+    }
+
+    /// One read-only public lookup for saved Steam rows with a placeholder title or no artwork.
+    /// Runs at most once per library load and only uses Steam's public store data (no cookies).
+    pub fn repair_steam_metadata(&self, now: DateTime<Utc>) -> Result<SteamMetadataReport> {
+        repair_steam_metadata(&self.library, &self.steam_web, now)
     }
 }
 

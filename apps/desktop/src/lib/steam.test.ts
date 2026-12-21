@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { countUnresolvedSteamGames, gameNeedsSteamMetadata, isPlaceholderSteamTitle } from "./steam";
+import type { GameSummary } from "../types";
+
+function game(overrides: Partial<GameSummary> = {}): GameSummary {
+  return {
+    id: "g1",
+    title: "Counter-Strike 2",
+    description: null,
+    developer: null,
+    publisher: null,
+    releaseDate: null,
+    genres: [],
+    coverUrl: "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg",
+    heroUrl: null,
+    accentColor: null,
+    platforms: [{ platform: "steam", ownershipVerified: true, installed: false }],
+    favorite: false,
+    installed: false,
+    ownershipVerified: true,
+    totalPlaytimeSeconds: 0,
+    lastPlayedAt: null,
+    backlogStatus: null,
+    createdAt: "2026-12-20T00:00:00Z",
+    updatedAt: "2026-12-20T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("Steam metadata helpers", () => {
+  it("recognizes legacy placeholders and the safe fallback title", () => {
+    expect(isPlaceholderSteamTitle("Steam 730")).toBe(true);
+    expect(isPlaceholderSteamTitle("steam app 730")).toBe(true);
+    expect(isPlaceholderSteamTitle("Steam game")).toBe(true);
+    expect(isPlaceholderSteamTitle("Counter-Strike 2")).toBe(false);
+    expect(isPlaceholderSteamTitle("SteamWorld Dig")).toBe(false);
+  });
+
+  it("requests one repair lookup for placeholder titles or missing covers", () => {
+    expect(gameNeedsSteamMetadata(game())).toBe(false);
+    expect(gameNeedsSteamMetadata(game({ title: "Steam app 730" }))).toBe(true);
+    expect(gameNeedsSteamMetadata(game({ coverUrl: null }))).toBe(true);
+    expect(gameNeedsSteamMetadata(game({ coverUrl: "http://cdn.example/cover.jpg" }))).toBe(true);
+    expect(gameNeedsSteamMetadata(game({ coverUrl: "https://media.steampowered.com/steamcommunity/public/images/apps/730/icon.jpg" }))).toBe(true);
+    expect(gameNeedsSteamMetadata(game({ platforms: [{ platform: "steam", ownershipVerified: false, installed: true }] }))).toBe(false);
+    expect(gameNeedsSteamMetadata(game({ title: "Steam 730", platforms: [{ platform: "gog", ownershipVerified: true, installed: false }] }))).toBe(false);
+  });
+
+  it("counts still-unresolved Steam games for the library note", () => {
+    const games = [
+      game(),
+      game({ id: "g2", title: "steam 440" }),
+      game({ id: "g3", title: "Steam game" }),
+      game({ id: "g4", title: "Steam 620", platforms: [{ platform: "manual", ownershipVerified: false, installed: true }] }),
+    ];
+    expect(countUnresolvedSteamGames(games)).toBe(2);
+  });
+});

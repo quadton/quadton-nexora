@@ -61,7 +61,7 @@ function ShelfCard({
     <article className="shelf-card">
       <button type="button" className="shelf-main" onClick={() => onOpen(game.id)} aria-label={`Open ${game.title}`}>
         <span className="cover-art shelf-art">
-          <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} />
+          <GameArtwork artKey={game.artKey} accentColor={game.accentColor} title={game.title} coverUrl={game.coverUrl} />
         </span>
         <span className="shelf-copy">
           <strong>{game.title}</strong>
@@ -164,7 +164,7 @@ function BacklogWidget() {
               <li key={item.gameId}>
                 <button type="button" className="backlog-mini-item" onClick={() => openGame(item.gameId)}>
                   <span className="cover-art backlog-mini-art">
-                    <GameArtwork artKey={game?.artKey} accentColor={item.accentColor} title={item.title} />
+                    <GameArtwork artKey={game?.artKey} accentColor={item.accentColor} title={item.title} coverUrl={item.coverUrl ?? game?.coverUrl} />
                   </span>
                   <span className="backlog-mini-copy">
                     <strong>{item.title}</strong>
@@ -420,7 +420,7 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="dash-hero-art cover-art" aria-hidden="true">
-            <GameArtwork artKey={featured.artKey} accentColor={featured.accentColor} title={featured.title} />
+            <GameArtwork artKey={featured.artKey} accentColor={featured.accentColor} title={featured.title} coverUrl={featured.coverUrl} />
           </div>
         </section>
       );

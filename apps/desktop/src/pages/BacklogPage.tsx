@@ -190,7 +190,7 @@ export function BacklogPage() {
                       >
                         <button type="button" className="backlog-card-main" onClick={() => openGame(item.gameId)} aria-label={`Open ${item.title}`}>
                           <span className="cover-art backlog-card-art">
-                            <GameArtwork artKey={game?.artKey} accentColor={item.accentColor} title={item.title} />
+                            <GameArtwork artKey={game?.artKey} accentColor={item.accentColor} title={item.title} coverUrl={item.coverUrl ?? game?.coverUrl} />
                           </span>
                           <span className="backlog-card-copy">
                             <strong>{item.title}</strong>
@@ -253,7 +253,7 @@ export function BacklogPage() {
               <li key={item.gameId}>
                 <button type="button" className="history-row" onClick={() => openGame(item.gameId)}>
                   <span className="cover-art history-art">
-                    <GameArtwork artKey={game?.artKey} accentColor={item.accentColor} title={item.title} />
+                    <GameArtwork artKey={game?.artKey} accentColor={item.accentColor} title={item.title} coverUrl={item.coverUrl ?? game?.coverUrl} />
                   </span>
                   <span className="history-copy">
                     <strong>{item.title}</strong>

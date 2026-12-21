@@ -54,6 +54,9 @@ describe("TauriBridge IPC seam", () => {
     await bridge.refreshSteamWeb();
     expect(invokeMock).toHaveBeenLastCalledWith("refresh_steam_web", undefined);
 
+    await bridge.repairSteamMetadata();
+    expect(invokeMock).toHaveBeenLastCalledWith("repair_steam_metadata", undefined);
+
     await bridge.disconnectSteam();
     expect(invokeMock).toHaveBeenLastCalledWith("disconnect_steam", undefined);
 

@@ -1570,7 +1570,8 @@
   aspect-ratio: 4 / 4.4;
 }
 
-.game-card:hover .game-cover svg {
+.game-card:hover .game-cover svg,
+.game-card:hover .game-cover img {
   transform: scale(1.045);
 }
 

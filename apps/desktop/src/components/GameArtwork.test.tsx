@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { GameArtwork } from "./GameArtwork";
 
@@ -30,6 +30,29 @@ describe("GameArtwork", () => {
     rerender(<GameArtwork artKey={null} title="Fallback" />);
     expect(screen.getByRole("img").innerHTML).toBe(withKey);
     expect(screen.getByRole("img")).toHaveAccessibleName("Cover artwork for Fallback");
+  });
+
+  it("shows an https cover image instead of generated art", () => {
+    render(<GameArtwork artKey="paper-kingdoms" title="Counter-Strike 2" coverUrl="https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg" />);
+    const image = screen.getByRole("img", { name: "Cover artwork for Counter-Strike 2" });
+    expect(image.tagName).toBe("IMG");
+    expect(image).toHaveAttribute("src", "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg");
+    expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+  });
+
+  it("falls back to generated art when a cover image fails to load", () => {
+    render(<GameArtwork artKey="mosslight" title="Fallback" coverUrl="https://cdn.example/missing.jpg" />);
+    const image = screen.getByRole("img");
+    expect(image.tagName).toBe("IMG");
+    fireEvent.error(image);
+    const fallback = screen.getByRole("img");
+    expect(fallback.tagName).toBe("svg");
+    expect(fallback).toHaveAttribute("aria-label", "Cover artwork for Fallback");
+  });
+
+  it("ignores non-https cover URLs and keeps the generated art", () => {
+    render(<GameArtwork artKey="mosslight" title="Local" coverUrl="http://cdn.example/cover.jpg" />);
+    expect(screen.getByRole("img").tagName).toBe("svg");
   });
 
   it("uses gradient ids that are unique per instance", () => {

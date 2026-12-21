@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getBridge } from "../bridge";
 import { DemoBridge } from "../bridge/demoBridge";
 import type { NexoraBridge } from "../bridge/contract";
+import { gameNeedsSteamMetadata } from "../lib/steam";
 import { applyThemeToDocument } from "../lib/themes";
 import { pageFromHash, type PageId } from "../nav";
 import type { AppSnapshot } from "../types";
@@ -220,6 +221,34 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
       cancelled = true;
     };
   }, [bridge, snapshot]);
+
+  // On desktop, repair saved Steam games that still show a placeholder title or no artwork.
+  // One read-only public lookup per library load, only when Steam is connected and data is missing.
+  const steamRepairDone = useRef(false);
+  useEffect(() => {
+    if (!snapshot || snapshot.mode !== "desktop" || steamRepairDone.current) return;
+    const steamConnected = snapshot.platformAccounts.some(
+      (account) => account.platform === "steam" && account.connectionState === "connected",
+    );
+    if (!steamConnected || !snapshot.games.some(gameNeedsSteamMetadata)) return;
+    steamRepairDone.current = true;
+    const repair = async () => {
+      try {
+        const report = await bridge.repairSteamMetadata();
+        if (report.updated > 0) {
+          const next = await bridge.bootstrap();
+          setSnapshot(next);
+        }
+        const why = report.warnings?.[0];
+        if (why) {
+          toast(why, report.remaining > 0 ? "error" : "info");
+        }
+      } catch (error) {
+        toast(`Steam game details could not be loaded. ${errorMessage(error)}`, "error");
+      }
+    };
+    void repair();
+  }, [bridge, snapshot, toast]);
 
   const navigate = useCallback((next: PageId) => {
     setPaletteOpen(false);

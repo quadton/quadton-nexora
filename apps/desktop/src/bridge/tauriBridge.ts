@@ -15,6 +15,7 @@ import type {
   SaveLaunchProfileInput,
   ScanReport,
   SteamWebSyncReport,
+  SteamMetadataReport,
   SyncRunResult,
   WishlistItem,
   Platform,
@@ -90,6 +91,10 @@ export class TauriBridge {
 
   refreshSteamWeb(): Promise<SteamWebSyncReport> {
     return this.call("refresh_steam_web");
+  }
+
+  repairSteamMetadata(): Promise<SteamMetadataReport> {
+    return this.call("repair_steam_metadata");
   }
 
   async disconnectSteam(): Promise<void> {

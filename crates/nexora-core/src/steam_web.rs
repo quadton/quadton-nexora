@@ -11,10 +11,12 @@
 //!   It covers private libraries and "Profile Features Limited" titles, but has no playtime.
 //! - `steamcommunity.com/profiles/<steamid>/games/?tab=all` embeds `rgGames` (name, playtime,
 //!   icon hash) for the signed-in user, even when the profile is private.
-//! - `store.steampowered.com/api/appdetails` (public, no cookies, batched) fills in names and
-//!   header images only for owned apps missing from `rgGames`.
-//! - Steam's public store batch endpoint fills in any names a repeated-`appids` appdetails reply
-//!   did not return. Games without a header image use Steam's public CDN header URL.
+//! - Steam's public store batch endpoint (`IStoreBrowseService/GetItems`) fills in names and
+//!   header images for owned apps missing from `rgGames`, in batches of 50.
+//! - `store.steampowered.com/api/appdetails` is used one app at a time only for the few apps the
+//!   store batch endpoint did not return (Steam ignores all but the last repeated `appids` value).
+//! - Games that still have no store name use the short fallback title `Steam game` and are retried
+//!   on the next library load or Refresh. Images use the public Steam CDN header URL.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -28,7 +30,7 @@ use serde_json::Value;
 use crate::adapters::OwnedGame;
 use crate::db::Database;
 use crate::error::{NexoraError, Result};
-use crate::library::Library;
+use crate::library::{Library, SteamMetadataUpdate};
 use crate::models::{rfc3339, Platform};
 use crate::secrets::SecretStore;
 
@@ -36,6 +38,7 @@ pub const STEAM_LOGIN_URL: &str = "https://store.steampowered.com/login/";
 pub const DYNAMICSTORE_URL: &str = "https://store.steampowered.com/dynamicstore/userdata/";
 pub const APPSTORES_BASE: &str = "https://store.steampowered.com/api/appdetails";
 pub const APPSTORES_BROWSE_BASE: &str = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
+pub const CDN_ROOT: &str = "https://cdn.cloudflare.steamstatic.com";
 pub const CDN_HEADER_BASE: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps";
 pub const COMMUNITY_BASE: &str = "https://steamcommunity.com";
 pub const ICON_BASE: &str = "https://media.steampowered.com/steamcommunity/public/images/apps";
@@ -45,10 +48,13 @@ pub const SESSION_EXPIRED_MESSAGE: &str = "Your Steam sign-in has expired. Sign 
 pub const RATE_LIMITED_MESSAGE: &str = "Steam rate limited Nexora. Wait a few minutes, then try again.";
 /// Ownership source marker stored on `ownerships.verification_method` for this flow.
 pub const STEAM_WEB_SESSION_METHOD: &str = "steam_web_session";
-/// App details are batched and capped so one refresh never becomes a request flood.
-const APPDETAILS_BATCH: usize = 20;
-const APPDETAILS_MAX_REQUESTS: usize = 10;
+/// Store lookups are batched and capped so one lookup never becomes a request flood.
+const BROWSE_BATCH: usize = 50;
+const BROWSE_MAX_REQUESTS: usize = 40;
+const APPDETAILS_FALLBACK_MAX_REQUESTS: usize = 10;
 const SESSION_SECRET_ACCOUNT: &str = "steam-web-session";
+/// Shown for a Steam game whose store name cannot be loaded. It never exposes the raw app ID.
+pub const STEAM_FALLBACK_TITLE: &str = "Steam game";
 
 /// One cookie read from the OS webview. Values are secrets and never logged.
 #[derive(Clone, PartialEq, Eq)]
@@ -598,7 +604,21 @@ pub fn parse_appdetails(body: &str) -> BTreeMap<u32, AppDetails> {
     out
 }
 
-/// Parses the public store batch response used when an appdetails batch is incomplete.
+/// Builds a Steam CDN header image URL from a store batch item's asset description.
+fn store_browse_asset_header_url(item: &Value) -> Option<String> {
+    let assets = item.get("assets")?;
+    let format = assets.get("asset_url_format").and_then(Value::as_str)?.trim();
+    let header = assets.get("header").and_then(Value::as_str)?.trim();
+    if !format.starts_with("steam/") || !format.contains("${FILENAME}") {
+        return None;
+    }
+    if header.is_empty() || header.contains("..") || header.contains("://") || header.contains('\\') {
+        return None;
+    }
+    Some(format!("{CDN_ROOT}/{}", format.replace("${FILENAME}", header)))
+}
+
+/// Parses the public store batch response. Failed, hidden, or unnamed entries are skipped.
 pub fn parse_store_browse_items(body: &str) -> BTreeMap<u32, AppDetails> {
     let mut out = BTreeMap::new();
     let Ok(value) = serde_json::from_str::<Value>(body) else {
@@ -620,8 +640,12 @@ pub fn parse_store_browse_items(body: &str) -> BTreeMap<u32, AppDetails> {
         }
         let appid = item
             .get("appid")
-            .or_else(|| item.get("id"))
-            .and_then(|value| value.as_u64().or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok())))
+            .and_then(|value| value.as_u64())
+            .filter(|id| *id > 0)
+            .or_else(|| {
+                item.get("id")
+                    .and_then(|value| value.as_u64().or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok())))
+            })
             .and_then(|id| u32::try_from(id).ok());
         let Some(appid) = appid else {
             continue;
@@ -629,31 +653,23 @@ pub fn parse_store_browse_items(body: &str) -> BTreeMap<u32, AppDetails> {
         let Some(name) = item.get("name").and_then(Value::as_str).map(str::trim).filter(|name| !name.is_empty()) else {
             continue;
         };
-        out.insert(appid, AppDetails { name: name.to_string(), header_image: None });
+        let header_image = store_browse_asset_header_url(item).filter(|url| url.starts_with("https://"));
+        out.insert(appid, AppDetails { name: name.to_string(), header_image });
     }
     out
 }
 
-/// Builds the appdetails request with one repeated `appids=` parameter per app ID.
-pub fn appdetails_url(ids: &[u32]) -> String {
-    let mut url = String::from(APPSTORES_BASE);
-    url.push('?');
-    for (index, id) in ids.iter().enumerate() {
-        if index > 0 {
-            url.push('&');
-        }
-        url.push_str("appids=");
-        url.push_str(&id.to_string());
-    }
-    url.push_str("&filters=basic&l=english");
-    url
+/// Builds a single-app appdetails request. Steam ignores all but the last repeated `appids=`
+/// value, so callers always request one app ID at a time.
+pub fn appdetails_url(appid: u32) -> String {
+    format!("{APPSTORES_BASE}?appids={appid}&filters=basic&l=english")
 }
 
 fn store_browse_url(ids: &[u32]) -> String {
     let input = serde_json::json!({
         "ids": ids.iter().map(|id| serde_json::json!({"appid": id, "item_type": "app"})).collect::<Vec<_>>(),
         "context": {"language": "english", "country_code": "US"},
-        "data_request": {"include_basic_info": true, "include_assets": false}
+        "data_request": {"include_basic_info": true, "include_assets": true}
     });
     let mut url = url::Url::parse(APPSTORES_BROWSE_BASE).expect("valid store browse URL");
     url.query_pairs_mut().append_pair("input_json", &input.to_string());
@@ -665,9 +681,12 @@ pub fn steam_cdn_header_url(appid: u32) -> String {
     format!("{CDN_HEADER_BASE}/{appid}/header.jpg")
 }
 
-/// True for saved placeholder names such as `Steam 730` or `Steam app 730`.
+/// True for saved placeholder names such as `Steam 730`, `Steam app 730`, or `Steam game`.
 pub fn is_placeholder_title(appid: u32, title: &str) -> bool {
     let lower = title.trim().to_ascii_lowercase();
+    if lower == STEAM_FALLBACK_TITLE.to_ascii_lowercase() {
+        return true;
+    }
     for prefix in ["steam app", "steam"] {
         if let Some(rest) = lower.strip_prefix(prefix) {
             let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '#');
@@ -709,7 +728,7 @@ pub fn merge_owned_games(
                     .filter(|name| !is_placeholder_title(appid, name))
                     .cloned()
             })
-            .unwrap_or_else(|| format!("Steam app {appid}"));
+            .unwrap_or_else(|| STEAM_FALLBACK_TITLE.to_string());
         let playtime_minutes = rg.and_then(|game| game.playtime_forever).unwrap_or(0).max(0);
         let cover_url = details
             .and_then(|item| item.header_image.clone())
@@ -806,6 +825,66 @@ impl SteamWebService {
             .map_err(|error| NexoraError::Adapter(format!("Could not load your Steam library. Check your internet and try again. {}", sanitize_message(&error.to_string()))))
     }
 
+    /// Public, cookie-free store name and header image lookup. The store batch endpoint is the
+    /// primary source (50 apps per request). Single-app appdetails requests cover a few apps the
+    /// store batch endpoint does not return.
+    fn fetch_public_details(&self, ids: &[u32], warnings: &mut Vec<String>) -> BTreeMap<u32, AppDetails> {
+        let mut details = BTreeMap::new();
+        if ids.is_empty() {
+            return details;
+        }
+        let headers = request_headers(None, "application/json", "https://store.steampowered.com/");
+        for (index, batch) in ids.chunks(BROWSE_BATCH).enumerate() {
+            if index >= BROWSE_MAX_REQUESTS {
+                push_warning_once(
+                    warnings,
+                    "Steam has more owned games than one lookup can name. Press Refresh now to name the rest.".into(),
+                );
+                break;
+            }
+            match self.get(&store_browse_url(batch), &headers, "game details") {
+                Ok(reply) if (200..=299).contains(&reply.status) => {
+                    details.extend(parse_store_browse_items(&reply.body));
+                }
+                Ok(reply) if reply.status == 429 => {
+                    push_warning_once(warnings, "Steam asked Nexora to wait before loading game names. Press Refresh now in a few minutes.".into());
+                    return details;
+                }
+                Ok(reply) => {
+                    push_warning_once(
+                        warnings,
+                        format!("Steam could not load game names (code {}). Some games show as \"{STEAM_FALLBACK_TITLE}\" and will be tried again on the next load or Refresh.", reply.status),
+                    );
+                    break;
+                }
+                Err(error) => {
+                    push_warning_once(
+                        warnings,
+                        format!("Could not reach Steam for game names. Some games show as \"{STEAM_FALLBACK_TITLE}\" and will be tried again on the next load or Refresh. {}", sanitize_message(&error.to_string())),
+                    );
+                    break;
+                }
+            }
+        }
+        let unresolved: Vec<u32> = ids.iter().copied().filter(|id| !details.contains_key(id)).collect();
+        for (index, appid) in unresolved.into_iter().enumerate() {
+            if index >= APPDETAILS_FALLBACK_MAX_REQUESTS {
+                break;
+            }
+            match self.get(&appdetails_url(appid), &headers, "game details") {
+                Ok(reply) if (200..=299).contains(&reply.status) => {
+                    details.extend(parse_appdetails(&reply.body));
+                }
+                Ok(reply) if reply.status == 429 => {
+                    push_warning_once(warnings, "Steam asked Nexora to wait before loading game names. Press Refresh now in a few minutes.".into());
+                    break;
+                }
+                Ok(_) | Err(_) => break,
+            }
+        }
+        details
+    }
+
     /// Fetches owned games and playtime with exactly the requests described in the module docs.
     pub fn fetch_library(
         &self,
@@ -874,48 +953,29 @@ impl SteamWebService {
             warnings.push("Steam did not share play time. Owned games were kept with no play time.".into());
         }
 
-        // 3. App details (public, no cookies) only for unknown titles, batched and capped.
-        let mut appdetails = BTreeMap::new();
+        // 3. Public store lookup (no cookies) only for games without a real name yet.
         let unknown = apps_needing_details(&dynamicstore.owned_apps, &rg_games, known_titles);
-        let details_headers = request_headers(None, "application/json", "https://store.steampowered.com/");
-        for batch in unknown.chunks(APPDETAILS_BATCH).take(APPDETAILS_MAX_REQUESTS) {
-            let url = appdetails_url(batch);
-            match self.get(&url, &details_headers, "game details") {
-                Ok(reply) if (200..=299).contains(&reply.status) => {
-                    appdetails.extend(parse_appdetails(&reply.body));
-                }
-                Ok(reply) if reply.status == 429 => {
-                    warnings.push("Steam asked Nexora to wait before loading game details. Some names may be missing.".into());
-                    break;
-                }
-                Ok(_) | Err(_) => {
-                    warnings.push("Game details could not be loaded from Steam. Some names may be missing.".into());
-                    break;
-                }
-            }
-            let missing: Vec<u32> = batch
-                .iter()
-                .copied()
-                .filter(|id| !appdetails.contains_key(id))
-                .collect();
-            if !missing.is_empty() {
-                match self.get(&store_browse_url(&missing), &details_headers, "game details") {
-                    Ok(reply) if (200..=299).contains(&reply.status) => {
-                        appdetails.extend(parse_store_browse_items(&reply.body));
-                    }
-                    Ok(reply) if reply.status == 429 => {
-                        warnings.push("Steam asked Nexora to wait before loading game details. Some names may be missing.".into());
-                        break;
-                    }
-                    Ok(_) | Err(_) => {
-                        warnings.push("Game details could not be loaded from Steam. Some names may be missing.".into());
-                        break;
-                    }
-                }
-            }
-        }
+        let appdetails = self.fetch_public_details(&unknown, &mut warnings);
 
         let owned = merge_owned_games(&dynamicstore.owned_apps, &rg_games, &appdetails, known_titles);
+        let unnamed = owned
+            .iter()
+            .filter(|game| {
+                game.platform_game_id
+                    .parse::<u32>()
+                    .is_ok_and(|id| is_placeholder_title(id, &game.title))
+            })
+            .count();
+        if unnamed > 0 {
+            push_warning_once(
+                &mut warnings,
+                format!(
+                    "Steam did not return store names for {unnamed} owned {}. {} show as \"{STEAM_FALLBACK_TITLE}\" and will be tried again on the next load or Refresh.",
+                    if unnamed == 1 { "game" } else { "games" },
+                    if unnamed == 1 { "It" } else { "They" }
+                ),
+            );
+        }
         let rg_ids: BTreeSet<u32> = rg_games.iter().map(|game| game.appid).collect();
         let playtime_games = owned
             .iter()
@@ -932,6 +992,84 @@ impl SteamWebService {
             warnings,
         })
     }
+}
+
+fn push_warning_once(warnings: &mut Vec<String>, warning: String) {
+    if !warnings.contains(&warning) {
+        warnings.push(warning);
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamMetadataReport {
+    pub checked: usize,
+    pub updated: usize,
+    pub remaining: usize,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+/// One read-only repair pass for Steam rows that still show a placeholder title or no artwork.
+/// Public store data only: no cookies are sent and no Steam account data is changed.
+pub fn repair_steam_metadata(
+    library: &Library,
+    service: &SteamWebService,
+    now: DateTime<Utc>,
+) -> Result<SteamMetadataReport> {
+    let targets = library.steam_metadata_targets()?;
+    if targets.is_empty() {
+        return Ok(SteamMetadataReport::default());
+    }
+    let mut warnings = Vec::new();
+    let name_ids: Vec<u32> = targets.iter().filter(|target| target.needs_name).map(|target| target.appid).collect();
+    let details = service.fetch_public_details(&name_ids, &mut warnings);
+    let mut updates = Vec::new();
+    let mut remaining = 0usize;
+    for target in &targets {
+        let found = details.get(&target.appid);
+        let resolved_title = if target.needs_name {
+            found
+                .map(|item| item.name.trim().to_string())
+                .filter(|name| !name.is_empty() && !is_placeholder_title(target.appid, name))
+        } else {
+            None
+        };
+        if target.needs_name && resolved_title.is_none() {
+            remaining += 1;
+        }
+        let cover_url = if target.needs_cover {
+            found
+                .and_then(|item| item.header_image.clone())
+                .or_else(|| Some(steam_cdn_header_url(target.appid)))
+        } else {
+            None
+        };
+        let fallback_title = if target.needs_name
+            && resolved_title.is_none()
+            && target.title.trim().to_ascii_lowercase() != STEAM_FALLBACK_TITLE.to_ascii_lowercase()
+        {
+            Some(STEAM_FALLBACK_TITLE.to_string())
+        } else {
+            None
+        };
+        let title = resolved_title.or(fallback_title);
+        if title.is_some() || cover_url.is_some() {
+            updates.push(SteamMetadataUpdate { appid: target.appid, title, cover_url });
+        }
+    }
+    let updated = if updates.is_empty() { 0 } else { library.apply_steam_metadata(&updates, now)? };
+    if remaining > 0 {
+        push_warning_once(
+            &mut warnings,
+            format!(
+                "Steam did not return store names for {remaining} owned {}. {} show as \"{STEAM_FALLBACK_TITLE}\". Check your internet connection, then press Refresh now in Settings > Steam.",
+                if remaining == 1 { "game" } else { "games" },
+                if remaining == 1 { "It" } else { "They" }
+            ),
+        );
+    }
+    Ok(SteamMetadataReport { checked: targets.len(), updated, remaining, warnings })
 }
 
 /// Removes anything that looks like a cookie header from transport errors before surfacing them.
@@ -1146,12 +1284,63 @@ mod tests {
     }
 
     #[test]
-    fn appdetails_url_repeats_appids_for_each_id() {
+    fn appdetails_url_requests_one_app_id_at_a_time() {
+        assert_eq!(appdetails_url(730), format!("{APPSTORES_BASE}?appids=730&filters=basic&l=english"));
+        assert_eq!(appdetails_url(101), format!("{APPSTORES_BASE}?appids=101&filters=basic&l=english"));
+        assert_eq!(appdetails_url(440).matches("appids=").count(), 1);
+    }
+
+    #[test]
+    fn store_browse_parser_reads_names_and_asset_header_urls() {
+        let body = r#"{
+            "response": {
+                "store_items": [
+                    {
+                        "item_type": 0,
+                        "id": 730,
+                        "success": 1,
+                        "visible": true,
+                        "name": "Counter-Strike 2",
+                        "appid": 730,
+                        "assets": {
+                            "asset_url_format": "steam/apps/730/${FILENAME}?t=1793054556",
+                            "header": "162664aa5da85f418105350c5d67ca565f6c3713/header.jpg"
+                        }
+                    },
+                    {"item_type": 0, "id": 578, "success": 15, "visible": false, "name": "", "appid": 0},
+                    {"success": 1, "id": 440, "name": "Team Fortress 2"},
+                    {"success": 0, "appid": 999999, "name": "Hidden"}
+                ]
+            }
+        }"#;
+        let parsed = parse_store_browse_items(body);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[&730].name, "Counter-Strike 2");
         assert_eq!(
-            appdetails_url(&[730, 440]),
-            format!("{APPSTORES_BASE}?appids=730&appids=440&filters=basic&l=english")
+            parsed[&730].header_image.as_deref(),
+            Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/162664aa5da85f418105350c5d67ca565f6c3713/header.jpg?t=1793054556")
         );
-        assert_eq!(appdetails_url(&[101]), format!("{APPSTORES_BASE}?appids=101&filters=basic&l=english"));
+        assert_eq!(parsed[&440].name, "Team Fortress 2");
+        assert_eq!(parsed[&440].header_image, None);
+        assert!(parse_store_browse_items("not json").is_empty());
+    }
+
+    #[test]
+    fn store_browse_url_batches_ids_into_one_json_parameter() {
+        let ids: Vec<u32> = (101..=120).collect();
+        let url = store_browse_url(&ids);
+        assert!(url.starts_with(APPSTORES_BROWSE_BASE));
+        let mut parsed = url::Url::parse(&url).unwrap();
+        let input_json = parsed
+            .query_pairs()
+            .find(|(key, _)| key == "input_json")
+            .map(|(_, value)| value.into_owned())
+            .unwrap();
+        let value: Value = serde_json::from_str(&input_json).unwrap();
+        assert_eq!(value["ids"].as_array().unwrap().len(), 20);
+        assert_eq!(value["ids"][0]["appid"], 101);
+        assert_eq!(value["data_request"]["include_assets"], true);
+        assert_eq!(value["context"]["country_code"], "US");
     }
 
     #[test]
@@ -1181,14 +1370,36 @@ mod tests {
         assert_eq!(owned[2].cover_url.as_deref(), Some("https://cdn.example/730.jpg"));
         assert_eq!(owned[3].title, "Cached Title");
         assert_eq!(owned[3].cover_url.as_deref(), Some(steam_cdn_header_url(10).as_str()));
-        assert_eq!(owned[4].title, "Steam app 99", "a cached placeholder stays unknown");
+        assert_eq!(owned[4].title, STEAM_FALLBACK_TITLE, "an unresolved game never shows its raw app ID");
         assert_eq!(owned[4].cover_url.as_deref(), Some(steam_cdn_header_url(99).as_str()));
 
         let unknown = apps_needing_details(&[440, 620, 730, 10, 99, 99], &rg_games, &known);
-        assert_eq!(unknown, vec![730, 99], "placeholder cache entries still need appdetails");
+        assert_eq!(unknown, vec![730, 99], "placeholder cache entries still need details");
         assert!(is_placeholder_title(99, "Steam 99"));
         assert!(is_placeholder_title(730, "Steam app 730"));
+        assert!(is_placeholder_title(730, "steam app 730"));
+        assert!(is_placeholder_title(730, "Steam game"));
+        assert!(is_placeholder_title(730, "steam game"));
         assert!(!is_placeholder_title(730, "Counter-Strike 2"));
+        assert!(!is_placeholder_title(730, "Steam game 2"));
+    }
+
+    #[test]
+    fn unresolved_steam_apps_are_not_merged_by_their_fallback_title() {
+        let db = Database::open_in_memory().unwrap();
+        let library = Library::new(db);
+        let now = DateTime::parse_from_rfc3339("2026-12-20T12:00:00Z").unwrap().with_timezone(&Utc);
+        let owned = vec![
+            OwnedGame { platform_game_id: "730".into(), title: STEAM_FALLBACK_TITLE.into(), playtime_minutes: Some(0), cover_url: Some(steam_cdn_header_url(730)) },
+            OwnedGame { platform_game_id: "440".into(), title: STEAM_FALLBACK_TITLE.into(), playtime_minutes: Some(0), cover_url: Some(steam_cdn_header_url(440)) },
+        ];
+        library
+            .apply_verified_ownership(Platform::Steam, "76561198000000001", "Nova", STEAM_WEB_SESSION_METHOD, &owned, now)
+            .unwrap();
+        let games = library.list_games(&Default::default()).unwrap();
+        assert_eq!(games.len(), 2, "two unnamed apps stay two separate library rows");
+        assert!(games.iter().all(|game| game.title == STEAM_FALLBACK_TITLE));
+        assert_eq!(library.steam_metadata_targets().unwrap().len(), 2);
     }
 
     #[test]
@@ -1331,11 +1542,12 @@ mod tests {
     }
 
     #[test]
-    fn fetch_makes_one_dynamicstore_one_games_and_batched_appdetails_requests() {
+    fn fetch_makes_one_dynamicstore_one_games_and_one_store_browse_request() {
+        let browse = r#"{"response":{"store_items":[{"appid":730,"success":1,"name":"Counter-Strike 2","assets":{"asset_url_format":"steam/apps/730/${FILENAME}?t=1","header":"h/header.jpg"}}]}}"#;
         let browser = FakeBrowser::new(vec![
             ("dynamicstore", ok(DYNAMICSTORE_BODY)),
             ("games", ok(GAMES_BODY)),
-            ("appdetails", ok(APPDETAILS_BODY)),
+            ("browse", ok(browse)),
         ]);
         let service = SteamWebService::with_http(Arc::new(browser.clone()));
         let fetched = service.fetch_library(&session(), &BTreeMap::new()).unwrap();
@@ -1347,6 +1559,11 @@ mod tests {
         assert_eq!(fetched.owned[0].playtime_minutes, Some(321));
         assert_eq!(fetched.owned[2].title, "Counter-Strike 2");
         assert_eq!(fetched.owned[2].playtime_minutes, Some(0));
+        assert_eq!(
+            fetched.owned[2].cover_url.as_deref(),
+            Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/h/header.jpg?t=1")
+        );
+        assert!(fetched.warnings.is_empty());
 
         let seen = browser.seen.lock().unwrap();
         assert_eq!(seen.len(), 3, "no retries or extra requests");
@@ -1354,52 +1571,57 @@ mod tests {
         assert_eq!(seen[0].1.get("Cookie").unwrap(), &session().store_cookie_header());
         assert_eq!(seen[1].0, "https://steamcommunity.com/profiles/76561198000000001/games/?tab=all&l=english");
         assert_eq!(seen[1].1.get("Cookie").unwrap(), &session().community_cookie_header());
-        assert_eq!(seen[2].0, format!("{APPSTORES_BASE}?appids=730&filters=basic&l=english"));
-        assert!(!seen[2].1.contains_key("Cookie"), "public appdetails requests never carry Steam cookies");
+        assert!(seen[2].0.starts_with(APPSTORES_BROWSE_BASE));
+        assert!(!seen[2].1.contains_key("Cookie"), "public store requests never carry Steam cookies");
         assert!(seen.iter().all(|(url, headers)| url.starts_with("https://") && headers.contains_key("Referer")));
     }
 
     #[test]
-    fn large_appdetails_batches_repeat_appids_and_fill_missing_names() {
-        let owned: Vec<u32> = (101..=125).collect();
+    fn store_lookup_batches_by_fifty_and_falls_back_to_single_appdetails() {
+        let owned: Vec<u32> = (101..=225).collect();
         let dynamic = serde_json::json!({"rgOwnedApps": &owned, "rgOwnedPackages": []}).to_string();
-        let appdetails = r#"{"125":{"success":true,"data":{"name":"Game 125","header_image":"https://cdn.example/125.jpg"}}}"#;
         let browse_items: Vec<_> = owned
             .iter()
+            .filter(|id| **id != 125)
             .map(|id| serde_json::json!({"appid": id, "success": 1, "name": format!("Store Game {id}")}))
             .collect();
         let browse = serde_json::json!({"response": {"store_items": browse_items}}).to_string();
+        let appdetails = r#"{"125":{"success":true,"data":{"name":"Detail Game 125","header_image":"https://cdn.example/125.jpg"}}}"#;
         let browser = FakeBrowser::new(vec![
             ("dynamicstore", ok(&dynamic)),
             ("games", ok("<html>no games data</html>")),
-            ("appdetails", ok(appdetails)),
             ("browse", ok(&browse)),
+            ("appdetails", ok(appdetails)),
         ]);
         let service = SteamWebService::with_http(Arc::new(browser.clone()));
         let fetched = service.fetch_library(&session(), &BTreeMap::new()).unwrap();
-        assert_eq!(fetched.owned.len(), 25);
+        assert_eq!(fetched.owned.len(), 125);
         assert_eq!(fetched.owned[0].title, "Store Game 101");
         assert_eq!(fetched.owned[0].cover_url.as_deref(), Some(steam_cdn_header_url(101).as_str()));
         assert_eq!(fetched.owned[23].title, "Store Game 124");
-        assert_eq!(fetched.owned[24].title, "Game 125");
+        assert_eq!(fetched.owned[24].title, "Detail Game 125");
         assert_eq!(fetched.owned[24].cover_url.as_deref(), Some("https://cdn.example/125.jpg"));
+        assert_eq!(fetched.owned[124].title, "Store Game 225");
         let seen = browser.seen.lock().unwrap();
-        let appdetails_urls: Vec<&str> = seen
-            .iter()
-            .filter(|(url, _)| url.starts_with(APPSTORES_BASE))
-            .map(|(url, _)| url.as_str())
-            .collect();
-        assert_eq!(appdetails_urls.len(), 2);
-        assert_eq!(appdetails_urls[0].matches("appids=").count(), 20);
-        assert!(appdetails_urls[0].starts_with(&format!("{APPSTORES_BASE}?appids=101&appids=102&")));
-        assert_eq!(appdetails_urls[1].matches("appids=").count(), 5);
         let browse_urls: Vec<&str> = seen
             .iter()
             .filter(|(url, _)| url.starts_with(APPSTORES_BROWSE_BASE))
             .map(|(url, _)| url.as_str())
             .collect();
-        assert_eq!(browse_urls.len(), 2, "one store fallback for each incomplete appdetails batch");
-        assert_eq!(seen.len(), 6);
+        assert_eq!(browse_urls.len(), 3, "125 apps use three batches of at most 50");
+        let batch_len = |url: &str| {
+            let mut parsed = url::Url::parse(url).unwrap();
+            let raw = parsed.query_pairs().find(|(key, _)| key == "input_json").unwrap().1.into_owned();
+            let value: Value = serde_json::from_str(&raw).unwrap();
+            value["ids"].as_array().unwrap().len()
+        };
+        assert_eq!(browse_urls.iter().map(|url| batch_len(url)).collect::<Vec<_>>(), vec![50, 50, 25]);
+        let appdetails_urls: Vec<&str> = seen
+            .iter()
+            .filter(|(url, _)| url.starts_with(APPSTORES_BASE))
+            .map(|(url, _)| url.as_str())
+            .collect();
+        assert_eq!(appdetails_urls, vec![appdetails_url(125).as_str()]);
     }
 
     #[test]
@@ -1426,7 +1648,7 @@ mod tests {
         let browser = FakeBrowser::new(vec![
             ("dynamicstore", ok(r#"{"rgOwnedApps":[730],"rgOwnedPackages":[]}"#)),
             ("games", ok("<html>no games data</html>")),
-            ("appdetails", ok(APPDETAILS_BODY)),
+            ("browse", ok(r#"{"response":{"store_items":[{"appid":730,"success":1,"name":"Counter-Strike 2"}]}}"#)),
         ]);
         let service = SteamWebService::with_http(Arc::new(browser));
         let report = sync_steam_web_library(&library, &db, &service, &session(), now).unwrap();
@@ -1434,7 +1656,7 @@ mod tests {
         let games = library.list_games(&Default::default()).unwrap();
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].title, "Counter-Strike 2");
-        assert_eq!(games[0].cover_url.as_deref(), Some("https://cdn.example/730.jpg"));
+        assert_eq!(games[0].cover_url.as_deref(), Some(steam_cdn_header_url(730).as_str()));
         let conn = db.lock().unwrap();
         let identity_title: String = conn
             .query_row("SELECT title FROM game_identities WHERE platform_game_id = '730'", [], |row| row.get(0))
@@ -1475,11 +1697,111 @@ mod tests {
         let service = SteamWebService::with_http(Arc::new(browser.clone()));
         let fetched = service.fetch_library(&session(), &BTreeMap::new()).unwrap();
         assert_eq!(fetched.owned.len(), 1);
-        assert_eq!(fetched.owned[0].title, "Steam app 440", "without rgGames or appdetails the local app ID label is used");
+        assert_eq!(fetched.owned[0].title, STEAM_FALLBACK_TITLE, "an unresolved game shows the app-ID-free fallback");
+        assert!(!fetched.owned[0].title.contains("440"));
         assert_eq!(fetched.owned[0].playtime_minutes, Some(0));
         assert_eq!(fetched.playtime_games, 0);
         assert_eq!(fetched.owned[0].cover_url.as_deref(), Some(steam_cdn_header_url(440).as_str()));
         assert!(!fetched.warnings.is_empty());
+    }
+
+    #[test]
+    fn production_csp_allows_steam_cdn_images() {
+        let config: Value = serde_json::from_str(include_str!("../../../apps/desktop/src-tauri/tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let img_src = csp
+            .split(';')
+            .map(str::trim)
+            .find(|directive| directive.starts_with("img-src "))
+            .expect("production CSP has an img-src directive");
+        assert!(img_src.split_whitespace().any(|source| source == "https:"), "img-src must allow https images: {img_src}");
+        assert!(steam_cdn_header_url(730).starts_with("https://cdn.cloudflare.steamstatic.com/"));
+        assert!(CDN_HEADER_BASE.starts_with("https://"));
+    }
+
+    #[test]
+    fn repair_updates_placeholder_rows_and_fills_missing_artwork_once() {
+        let db = Database::open_in_memory().unwrap();
+        let library = Library::new(db.clone());
+        let now = DateTime::parse_from_rfc3339("2026-12-20T12:00:00Z").unwrap().with_timezone(&Utc);
+        library
+            .apply_verified_ownership(
+                Platform::Steam,
+                "76561198000000001",
+                "Nova",
+                STEAM_WEB_SESSION_METHOD,
+                &[
+                    OwnedGame {
+                        platform_game_id: "730".into(),
+                        title: "Steam app 730".into(),
+                        playtime_minutes: Some(0),
+                        cover_url: None,
+                    },
+                    OwnedGame {
+                        platform_game_id: "440".into(),
+                        title: "Team Fortress 2".into(),
+                        playtime_minutes: Some(0),
+                        cover_url: None,
+                    },
+                ],
+                now,
+            )
+            .unwrap();
+        assert_eq!(library.steam_metadata_targets().unwrap().len(), 2);
+        let browse = r#"{"response":{"store_items":[{"appid":730,"success":1,"name":"Counter-Strike 2","assets":{"asset_url_format":"steam/apps/730/${FILENAME}?t=1","header":"h/header.jpg"}}]}}"#;
+        let browser = FakeBrowser::new(vec![("browse", ok(browse))]);
+        let service = SteamWebService::with_http(Arc::new(browser.clone()));
+        let report = repair_steam_metadata(&library, &service, now).unwrap();
+        assert_eq!(report.checked, 2);
+        assert_eq!(report.updated, 2);
+        assert_eq!(report.remaining, 0);
+        assert!(report.warnings.is_empty());
+        let games = library.list_games(&Default::default()).unwrap();
+        let cs2 = games.iter().find(|game| game.title == "Counter-Strike 2").unwrap();
+        assert_eq!(
+            cs2.cover_url.as_deref(),
+            Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/h/header.jpg?t=1")
+        );
+        let tf2 = games.iter().find(|game| game.title == "Team Fortress 2").unwrap();
+        assert_eq!(tf2.cover_url.as_deref(), Some(steam_cdn_header_url(440).as_str()));
+        assert!(library.steam_metadata_targets().unwrap().is_empty(), "a resolved library makes no targets");
+        assert_eq!(browser.seen.lock().unwrap().len(), 1, "one store request names the unresolved app");
+
+        let second = repair_steam_metadata(&library, &service, now).unwrap();
+        assert_eq!(second, SteamMetadataReport::default());
+        assert_eq!(browser.seen.lock().unwrap().len(), 1, "a clean library makes no requests");
+    }
+
+    #[test]
+    fn repair_keeps_fallback_title_and_reports_why_when_lookup_fails() {
+        let db = Database::open_in_memory().unwrap();
+        let library = Library::new(db.clone());
+        let now = DateTime::parse_from_rfc3339("2026-12-20T12:00:00Z").unwrap().with_timezone(&Utc);
+        library
+            .apply_verified_ownership(
+                Platform::Steam,
+                "76561198000000001",
+                "Nova",
+                STEAM_WEB_SESSION_METHOD,
+                &[OwnedGame {
+                    platform_game_id: "730".into(),
+                    title: "Steam app 730".into(),
+                    playtime_minutes: Some(0),
+                    cover_url: None,
+                }],
+                now,
+            )
+            .unwrap();
+        let browser = FakeBrowser::new(vec![("browse", HttpReply { status: 503, location: None, body: "down".into() })]);
+        let service = SteamWebService::with_http(Arc::new(browser));
+        let report = repair_steam_metadata(&library, &service, now).unwrap();
+        assert_eq!(report.remaining, 1);
+        assert_eq!(report.updated, 1, "the raw placeholder is replaced by the safe fallback");
+        assert!(!report.warnings.is_empty());
+        let games = library.list_games(&Default::default()).unwrap();
+        assert_eq!(games[0].title, STEAM_FALLBACK_TITLE);
+        assert_eq!(games[0].cover_url.as_deref(), Some(steam_cdn_header_url(730).as_str()));
+        assert_eq!(library.steam_metadata_targets().unwrap().len(), 1, "the fallback title is retried next load");
     }
 
     #[test]
