@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/readme/nexora-banner-wave.png" alt="Quadton Nexora — feather logo and wordmark on a dark banner with purple waves" width="100%">
+  <img src="assets/branding/readme/nexora-banner-wave.jpg" alt="Quadton Nexora — feather logo and wordmark on a dark banner with purple waves" width="100%">
 </p>
 
 <h1 align="center">Quadton Nexora</h1>
@@ -44,7 +44,7 @@ Nexora is **not a storefront**. It does not sell games, copy games, bypass DRM, 
 ## Download and status
 
 <p align="center">
-  <img src="assets/branding/readme/nexora-banner-plain.png" alt="Quadton Nexora feather logo with wordmark on a plain dark background" width="70%">
+  <img src="assets/branding/readme/nexora-banner-plain.jpg" alt="Quadton Nexora feather logo with wordmark on a plain dark background" width="70%">
 </p>
 
 Nexora is in **public Windows alpha**. The latest build is a pre-release for **Windows x64**, built from `main` (`fea15923`).
