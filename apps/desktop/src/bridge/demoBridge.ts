@@ -718,11 +718,8 @@ export class DemoBridge {
 
   async scanPlatform(platform: Platform): Promise<ScanReport> {
     const descriptor = PREVIEW_PLATFORMS.find((item) => item.platform === platform);
-    if (!descriptor || descriptor.integrationStatus === "planned") {
-      throw new Error(descriptor?.summary ?? "This integration is not available yet.");
-    }
-    if (platform === "xbox" || platform === "ubisoft" || platform === "ea" || platform === "battlenet") {
-      throw new Error(descriptor.summary);
+    if (!descriptor) {
+      throw new Error("This integration is not available yet.");
     }
     if (platform === "manual") return { platform, discovered: 0, installations: 0, warnings: [] };
     const matches = ALL_GAME_SEEDS.filter((seed) => seed.platforms.some((presence) => presence.platform === platform && presence.installed));
@@ -799,8 +796,8 @@ export class DemoBridge {
     if (!title) throw new Error("Enter a title.");
     if (!input.installPath.trim()) throw new Error("Enter an installation folder.");
     if (!input.executablePath?.trim() && !input.launchUri?.trim()) throw new Error("Enter a game file or a launch link.");
-    if (input.launchUri && !/^(steam|com\.epicgames\.launcher|goggalaxy):/i.test(input.launchUri.trim())) {
-      throw new Error("Only Steam, Epic Games, and GOG launch links are supported.");
+    if (input.launchUri && !/^(steam|com\.epicgames\.launcher|goggalaxy|uplay|battlenet):/i.test(input.launchUri.trim())) {
+      throw new Error("Only Steam, Epic Games, GOG, Ubisoft Connect, and Battle.net launch links are supported.");
     }
     const now = this.now();
     const id = uid("manual");

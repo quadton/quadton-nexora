@@ -113,13 +113,19 @@ describe("DemoBridge launching and detection", () => {
     expect(after.playtime.summary.trackedSessions).toBe(during.playtime.summary.trackedSessions + 1);
   });
 
-  it("keeps planned platform integrations unavailable", async () => {
+  it("scans every local store without marking a store as connected", async () => {
     const { bridge } = makeBridge();
     const report = await bridge.scanPlatform("steam");
     expect(report.platform).toBe("steam");
     expect(report.installations).toBeGreaterThan(0);
     expect(report.warnings[0]).toMatch(/sample/i);
-    await expect(bridge.scanPlatform("xbox")).rejects.toThrow();
+    for (const platform of ["ea", "ubisoft", "battlenet", "rockstar", "amazon", "itch", "xbox"] as const) {
+      const local = await bridge.scanPlatform(platform);
+      expect(local.platform).toBe(platform);
+      expect(local.warnings[0]).toMatch(/sample/i);
+    }
+    const snapshot = await bridge.bootstrap();
+    expect(snapshot.platformAccounts.map((account) => account.platform)).toEqual(["steam"]);
   });
 
   it("validates Steam ownership linking input and keeps the key optional in wording", async () => {

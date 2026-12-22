@@ -29,11 +29,12 @@ describe("first launch without an account or Steam key", () => {
     expect(screen.getByText("Games installed on this PC show up here. Connect Steam only if you want owned games and Steam play time.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Welcome back" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    // The desktop launch scans local Steam, Epic Games, and GOG once on its own.
+    // The desktop launch scans local installs from every supported store once on its own.
     const scan = (bridge as unknown as { scanPlatform: ReturnType<typeof vi.fn> }).scanPlatform;
     await waitFor(() => expect(scan).toHaveBeenCalledWith("steam"));
-    expect(scan).toHaveBeenCalledWith("epic");
-    expect(scan).toHaveBeenCalledWith("gog");
+    for (const platform of ["epic", "gog", "ea", "ubisoft", "battlenet", "rockstar", "amazon", "itch", "xbox"]) {
+      expect(scan).toHaveBeenCalledWith(platform);
+    }
   });
 
   it("keeps cloud sign-in optional from Settings with a way back", async () => {

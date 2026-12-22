@@ -33,7 +33,7 @@
     "targets": ["msi", "nsis"],
     "category": "Game",
     "shortDescription": "Quadton Nexora game library",
-    "longDescription": "Quadton Nexora brings Steam, Epic Games, and GOG installations into one local-first desktop library with honest ownership, launching, and detected playtime.",
+    "longDescription": "Quadton Nexora brings Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, and Xbox app / Microsoft Store installations into one local-first desktop library with honest ownership, launching, and detected playtime.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -94,7 +94,7 @@ export function SteamKeySetup() {
         <div className="callout">
           <KeyRound size={15} aria-hidden="true" />
           <span>
-            <strong>Not connected. No key is needed for installed games.</strong> Your Library shows installed Steam, Epic Games, and GOG games from
+            <strong>Not connected. No key is needed for installed games.</strong> Your Library shows installed games from Steam and other stores from
             the scan on this PC. Add a key only if you want owned games and Steam play time.
           </span>
         </div>

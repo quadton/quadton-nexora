@@ -1,0 +1,15 @@
+{
+  "Games": {
+    "wow": {
+      "Name": "World of Warcraft",
+      "InstallPath": "__WOW_PATH__"
+    },
+    "d3": {
+      "Name": "Diablo III",
+      "InstallPath": "/path/that/does/not/exist"
+    },
+    "unknown_code": {
+      "InstallPath": "/path/that/does/not/exist"
+    }
+  }
+}

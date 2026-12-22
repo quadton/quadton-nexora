@@ -482,6 +482,18 @@ pub(crate) fn build_library_game_payload(conn: &Connection, game_id: &str) -> Re
             }))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // The existing cloud contract lists these platforms only. Local-install-only stores stay
+    // device-local, so their identities are left out of the outbound record instead of causing
+    // the server to reject the whole game record.
+    let identities = identities
+        .into_iter()
+        .filter(|identity| {
+            matches!(
+                identity.get("platform").and_then(Value::as_str),
+                Some("steam" | "epic" | "gog" | "xbox" | "ubisoft" | "ea" | "battlenet" | "manual")
+            )
+        })
+        .collect::<Vec<_>>();
     Ok(Some(json!({
         "game": {
             "id": game_id, "canonicalTitle": title, "description": description, "developer": developer,
@@ -815,6 +827,36 @@ mod tests {
             if let Some(record) = record { v["record"] = record.clone(); }
             v
         }).collect::<Vec<_>>() })
+    }
+
+    #[test]
+    fn library_payload_keeps_local_only_store_identities_off_the_cloud_contract() {
+        let db = Database::open_in_memory().unwrap();
+        let library = Library::new(db.clone());
+        library
+            .import_discovery(
+                &[DiscoveredGame {
+                    platform: Platform::Rockstar,
+                    platform_game_id: "rockstar:grand-theft-auto-v".into(),
+                    title: "Grand Theft Auto V".into(),
+                    description: None,
+                    developer: None,
+                    publisher: None,
+                    release_date: None,
+                    genres: vec![],
+                    cover_url: None,
+                    hero_url: None,
+                    accent_color: None,
+                    installation: None,
+                }],
+                t("2026-05-01T10:00:00Z"),
+            )
+            .unwrap();
+        let game_id = library.list_games(&Default::default()).unwrap()[0].id.clone();
+        let conn = db.lock().unwrap();
+        let payload = build_library_game_payload(&conn, &game_id).unwrap().unwrap();
+        assert_eq!(payload["game"]["canonicalTitle"], "Grand Theft Auto V");
+        assert_eq!(payload["identities"].as_array().unwrap().len(), 0);
     }
 
     #[test]

@@ -191,7 +191,7 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
     }
   }, [snapshot]);
 
-  // On desktop, scan local Steam, Epic Games, and GOG installs once per app launch so a new
+  // On desktop, scan local installs from every supported store once per app launch so a new
   // user sees installed titles without any key or sign-in. Failures keep the last snapshot.
   const localScanDone = useRef(false);
   useEffect(() => {
@@ -200,7 +200,7 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
     let cancelled = false;
     const scanLocal = async () => {
       let scanned = false;
-      for (const platform of ["steam", "epic", "gog"] as const) {
+      for (const platform of ["steam", "epic", "gog", "ea", "ubisoft", "battlenet", "rockstar", "amazon", "itch", "xbox"] as const) {
         try {
           await bridge.scanPlatform(platform);
           scanned = true;

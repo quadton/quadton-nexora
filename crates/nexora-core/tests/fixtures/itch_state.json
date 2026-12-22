@@ -1,0 +1,8 @@
+{
+  "games": {
+    "hacknet": {
+      "title": "Hacknet",
+      "installPath": "__HACKNET_PATH__"
+    }
+  }
+}

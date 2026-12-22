@@ -11,13 +11,13 @@ use crate::error::{NexoraError, Result};
 use crate::library::{load_installations, load_launch_profiles};
 use crate::models::{rfc3339, Installation, LaunchMethod, LaunchOutcome, LaunchProfile};
 
-const ALLOWED_URI_SCHEMES: [&str; 3] = ["steam", "com.epicgames.launcher", "goggalaxy"];
+const ALLOWED_URI_SCHEMES: [&str; 5] = ["steam", "com.epicgames.launcher", "goggalaxy", "uplay", "battlenet"];
 
 pub fn validate_launch_uri(uri: &str) -> Result<()> {
     let parsed = Url::parse(uri.trim()).map_err(|_| NexoraError::Validation("Enter a valid launch link".into()))?;
     if !ALLOWED_URI_SCHEMES.contains(&parsed.scheme()) {
         return Err(NexoraError::Validation(format!(
-            "Launch links must start with steam:, com.epicgames.launcher:, or goggalaxy:. Found '{}'",
+            "Launch links must start with steam:, com.epicgames.launcher:, goggalaxy:, uplay:, or battlenet:. Found '{}'",
             parsed.scheme()
         )));
     }
@@ -392,6 +392,8 @@ mod tests {
     #[test]
     fn uri_scheme_allowlist_blocks_other_protocols() {
         assert!(validate_launch_uri("steam://rungameid/1").is_ok());
+        assert!(validate_launch_uri("uplay://launch/274/0").is_ok());
+        assert!(validate_launch_uri("battlenet://wow").is_ok());
         assert!(validate_launch_uri("file:///etc/passwd").is_err());
         assert!(validate_launch_uri("javascript:alert(1)").is_err());
         assert!(validate_launch_uri("not a uri").is_err());

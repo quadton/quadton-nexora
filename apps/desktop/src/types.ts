@@ -1,4 +1,4 @@
-export type Platform = "steam" | "epic" | "gog" | "xbox" | "ubisoft" | "ea" | "battlenet" | "manual";
+export type Platform = "steam" | "epic" | "gog" | "xbox" | "ubisoft" | "ea" | "battlenet" | "rockstar" | "amazon" | "itch" | "manual";
 
 export const BACKLOG_STATUSES = ["want_to_play", "playing", "paused", "completed", "abandoned", "hundred_percent"] as const;
 export type BacklogStatus = (typeof BACKLOG_STATUSES)[number];

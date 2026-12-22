@@ -183,20 +183,34 @@ mod tests {
         })
         .unwrap();
         assert_eq!(core.themes.active_theme().unwrap().id, "nexora-obsidian");
-        assert_eq!(core.adapters.descriptors().len(), 8);
+        assert_eq!(core.adapters.descriptors().len(), 11);
         assert!(core.playtime.active_game_ids().unwrap().is_empty());
     }
 
     #[test]
-    fn planned_platform_scan_returns_clear_unsupported_error() {
+    fn local_only_platform_scans_work_without_marking_ownership() {
         let core = NexoraCore::in_memory(DiscoveryContext {
             home_dir: PathBuf::from("/nonexistent"),
             env: BTreeMap::new(),
             extra_roots: vec![],
         })
         .unwrap();
-        let err = core.scan_platform(Platform::Ea, Utc::now()).unwrap_err();
-        assert!(matches!(err, crate::error::NexoraError::Unsupported(_)));
+        for platform in [
+            Platform::Ea,
+            Platform::Ubisoft,
+            Platform::Battlenet,
+            Platform::Rockstar,
+            Platform::Amazon,
+            Platform::Itch,
+            Platform::Xbox,
+        ] {
+            let report = core.scan_platform(platform, Utc::now()).unwrap();
+            assert_eq!(report.installations, 0);
+            let descriptor = core.adapters.get(platform).unwrap().descriptor();
+            assert_eq!(descriptor.integration_status, "local_only");
+            assert_eq!(descriptor.capabilities.ownership_verification.level, crate::models::CapabilityLevel::Unavailable);
+        }
+        assert!(core.library.platform_accounts().unwrap().is_empty());
     }
 
     #[test]

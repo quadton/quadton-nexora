@@ -10,10 +10,13 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   steam: "Steam",
   epic: "Epic Games",
   gog: "GOG",
-  xbox: "Xbox / Microsoft Store",
+  xbox: "Xbox app / Microsoft Store",
   ubisoft: "Ubisoft Connect",
   ea: "EA app",
   battlenet: "Battle.net",
+  rockstar: "Rockstar Games Launcher",
+  amazon: "Amazon Games",
+  itch: "itch.io",
   manual: "Manual entry",
 };
 
@@ -23,12 +26,42 @@ export const PLATFORM_SHORT: Record<Platform, string> = {
   gog: "GOG",
   xbox: "Xbox",
   ubisoft: "Ubisoft",
-  ea: "EA",
+  ea: "EA app",
   battlenet: "Battle.net",
+  rockstar: "Rockstar",
+  amazon: "Amazon",
+  itch: "itch.io",
   manual: "Manual",
 };
 
-const NO_API = "No public way to check owned games is available for other apps.";
+const NO_API = "No public way to sign in from other apps is available.";
+
+/** Descriptor for a store that only scans installed games on this PC. It is never shown as connected. */
+function localPlatform(
+  platform: Platform,
+  displayName: string,
+  summary: string,
+  installDetail: string,
+  launchDetail: string,
+  metadataDetail: string,
+): PlatformDescriptor {
+  return {
+    platform,
+    displayName,
+    integrationStatus: "local_only",
+    summary,
+    capabilities: {
+      authentication: none(NO_API),
+      ownershipVerification: none("Owned games cannot be checked without a public way to ask the store."),
+      libraryRetrieval: none("Games you own but have not installed cannot be listed."),
+      installationDetection: cap("supported", installDetail),
+      launching: cap("supported", launchDetail),
+      achievements: none("Not provided."),
+      playtime: cap("supported", "Nexora records play time on this PC."),
+      metadata: none(metadataDetail),
+    },
+  };
+}
 
 export const PREVIEW_PLATFORMS: PlatformDescriptor[] = [
   {
@@ -79,28 +112,61 @@ export const PREVIEW_PLATFORMS: PlatformDescriptor[] = [
       metadata: none("Only the game name and start details are available on this PC."),
     },
   },
-  ...[
-    ["xbox", "Xbox / Microsoft Store", "Xbox and Microsoft Store support needs a sign-in method that this version does not have yet."],
-    ["ubisoft", "Ubisoft Connect", "Ubisoft Connect does not offer a public way for other apps to see your library or check owned games."],
-    ["ea", "EA app", "EA app does not offer a public way for other apps to see your library or check owned games."],
-    ["battlenet", "Battle.net", "Battle.net does not offer a public way for other apps to see your library or check owned games."],
-  ].map(
-    ([platform, displayName, reason]): PlatformDescriptor => ({
-      platform: platform as Platform,
-      displayName,
-      integrationStatus: "planned",
-      summary: reason,
-      capabilities: {
-        authentication: none(reason),
-        ownershipVerification: none(reason),
-        libraryRetrieval: none(reason),
-        installationDetection: none(reason),
-        launching: none(reason),
-        achievements: none(reason),
-        playtime: none(reason),
-        metadata: none(reason),
-      },
-    }),
+  localPlatform(
+    "ea",
+    "EA app",
+    "Finds installed EA app and Origin games in your game folders on this PC.",
+    "Finds installed games in standard EA and Origin game folders on this PC.",
+    "Starts the main game file found in the game folder.",
+    "Only the folder name and game file on this PC are available.",
+  ),
+  localPlatform(
+    "ubisoft",
+    "Ubisoft Connect",
+    "Finds installed Ubisoft Connect games in your game folders on this PC.",
+    "Finds installed games in standard Ubisoft Connect game folders and install manifests on this PC.",
+    "Opens games through Ubisoft Connect when the game ID is available, or starts the main game file.",
+    "Only the game name and start details on this PC are available.",
+  ),
+  localPlatform(
+    "battlenet",
+    "Battle.net",
+    "Finds installed Battle.net games from the launcher's local config file on this PC.",
+    "Finds installed games from Battle.net's local config file on this PC.",
+    "Opens games through Battle.net with its product link, or starts the main game file.",
+    "Only the game name and start details on this PC are available.",
+  ),
+  localPlatform(
+    "rockstar",
+    "Rockstar Games Launcher",
+    "Finds installed Rockstar Games Launcher games in your game folders on this PC.",
+    "Finds installed games in standard Rockstar Games folders on this PC.",
+    "Starts the main game file found in the game folder.",
+    "Only the folder name and game file on this PC are available.",
+  ),
+  localPlatform(
+    "amazon",
+    "Amazon Games",
+    "Finds installed Amazon Games in your library folders on this PC.",
+    "Finds installed games in standard Amazon Games library folders on this PC.",
+    "Starts the main game file found in the game folder.",
+    "Only the folder name and game file on this PC are available.",
+  ),
+  localPlatform(
+    "itch",
+    "itch.io",
+    "Finds installed itch.io games in your itch app folders on this PC.",
+    "Finds installed games from the itch app's local state and app folders on this PC.",
+    "Starts the main game file found in the game folder.",
+    "Only the game name and start details on this PC are available.",
+  ),
+  localPlatform(
+    "xbox",
+    "Xbox app / Microsoft Store",
+    "Finds installed Xbox app games in XboxGames folders on this PC.",
+    "Finds installed games in XboxGames folders on this PC. Store packages in protected folders may not be visible.",
+    "Starts the main game file found in the game folder.",
+    "Only the folder name and game file on this PC are available.",
   ),
   {
     platform: "manual",

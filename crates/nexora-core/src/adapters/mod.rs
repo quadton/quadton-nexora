@@ -1,8 +1,16 @@
+pub mod amazon;
+pub mod battlenet;
+pub mod ea;
 pub mod epic;
 pub mod gog;
+pub mod itch;
+pub mod local;
+pub mod rockstar;
 pub mod steam;
+pub mod ubisoft;
 pub mod unavailable;
 pub mod vdf;
+pub mod xbox;
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -12,10 +20,17 @@ use crate::error::{NexoraError, Result};
 use crate::http::{HttpClient, ReqwestHttp};
 use crate::models::{DiscoveredGame, Platform, PlatformDescriptor};
 
+use self::amazon::AmazonAdapter;
+use self::battlenet::BattlenetAdapter;
+use self::ea::EaAdapter;
 use self::epic::EpicAdapter;
 use self::gog::GogAdapter;
+use self::itch::ItchAdapter;
+use self::rockstar::RockstarAdapter;
 use self::steam::SteamAdapter;
+use self::ubisoft::UbisoftAdapter;
 use self::unavailable::UnavailableAdapter;
+use self::xbox::XboxAdapter;
 
 /// Where an adapter may look. Extra roots make tests and unusual installs work without hardcoding.
 #[derive(Debug, Clone)]
@@ -122,9 +137,13 @@ impl AdapterRegistry {
         registry.register(Arc::new(SteamAdapter::new(http)));
         registry.register(Arc::new(EpicAdapter));
         registry.register(Arc::new(GogAdapter));
-        for platform in [Platform::Xbox, Platform::Ubisoft, Platform::Ea, Platform::Battlenet] {
-            registry.register(Arc::new(UnavailableAdapter::new(platform)));
-        }
+        registry.register(Arc::new(EaAdapter));
+        registry.register(Arc::new(UbisoftAdapter));
+        registry.register(Arc::new(BattlenetAdapter));
+        registry.register(Arc::new(RockstarAdapter));
+        registry.register(Arc::new(AmazonAdapter));
+        registry.register(Arc::new(ItchAdapter));
+        registry.register(Arc::new(XboxAdapter));
         registry.register(Arc::new(UnavailableAdapter::manual()));
         registry
     }

@@ -212,7 +212,7 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
                   <p>{descriptor.summary}</p>
                 </div>
                 <span className={`badge ${descriptor.integrationStatus === "available" ? "badge-accent" : descriptor.integrationStatus === "local_only" ? "badge-plum" : "badge-neutral"}`}>
-                  {descriptor.integrationStatus === "available" ? "Available" : descriptor.integrationStatus === "local_only" ? "Local detection" : "Planned"}
+                  {descriptor.integrationStatus === "available" ? "Available" : descriptor.integrationStatus === "local_only" ? "Installed games" : "Planned"}
                 </span>
               </div>
               <div className="scan-platform-foot">
@@ -351,7 +351,7 @@ function AddGameDialog({ onClose }: { onClose: () => void }) {
             <input id="manual-uri" className="input mono" value={launchUri} onChange={(event) => setLaunchUri(event.target.value)} placeholder="steam://rungameid/…" spellCheck={false} disabled={busy} />
           </div>
         </div>
-        <p className="field-hint">Only Steam, Epic Games, and GOG launch links are accepted. Nexora starts game files directly, so command text is never run.</p>
+        <p className="field-hint">Only Steam, Epic Games, GOG, Ubisoft Connect, and Battle.net launch links are accepted. Nexora starts game files directly, so command text is never run.</p>
         {error ? (
           <div className="field-error" role="alert">
             <CircleAlert size={15} aria-hidden="true" /> {error}
@@ -575,7 +575,7 @@ export function LibraryPage() {
           <div className="callout library-sources" role="status">
             <Info size={15} aria-hidden="true" />
             <span>
-              <strong>Installed games</strong> come from scans of Steam, Epic Games, and GOG on this PC.{" "}
+              <strong>Installed games</strong> come from scans of Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, and Xbox app / Microsoft Store on this PC.{" "}
               {steamAccount ? (
                 <>
                   <strong>Steam account:</strong> {steamAccount.displayName ?? "Connected"} · {steamAccount.verifiedGames} owned{" "}

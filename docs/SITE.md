@@ -54,7 +54,7 @@ The `og:image` tags use the relative path `/assets/og-image.png` because no prod
 ## Content rules
 
 - Do not add invented features, user numbers, reviews, testimonials or roadmap promises.
-- Keep the feature list tied to what the app really does: no-key first launch with local Steam/Epic Games/GOG detection, detected playtime, launch through the owning store, optional Steam Web API key in Settings → Steam, optional profile, optional account with cloud sync, friends and opt-in sharing, offline use, Discover (catalog supplied by the online service when reachable; Nexora never sells games) and the command palette.
+- Keep the feature list tied to what the app really does: no-key first launch with local install detection for Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, and Xbox app / Microsoft Store, detected playtime, launch through the owning store, optional Steam Web API key in Settings → Steam, optional profile, optional account with cloud sync, friends and opt-in sharing, offline use, Discover (catalog supplied by the online service when reachable; Nexora never sells games) and the command palette.
 - Only the public contact routes are listed on the site: GitHub issues and Discord (`Genesis26.`, username `genesispcbuilder26`). Do not add a personal email address.
 
 ## Legal draft note

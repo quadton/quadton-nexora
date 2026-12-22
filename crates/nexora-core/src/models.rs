@@ -16,11 +16,14 @@ pub enum Platform {
     Ubisoft,
     Ea,
     Battlenet,
+    Rockstar,
+    Amazon,
+    Itch,
     Manual,
 }
 
 impl Platform {
-    pub const ALL: [Platform; 8] = [
+    pub const ALL: [Platform; 11] = [
         Platform::Steam,
         Platform::Epic,
         Platform::Gog,
@@ -28,6 +31,9 @@ impl Platform {
         Platform::Ubisoft,
         Platform::Ea,
         Platform::Battlenet,
+        Platform::Rockstar,
+        Platform::Amazon,
+        Platform::Itch,
         Platform::Manual,
     ];
 
@@ -40,6 +46,9 @@ impl Platform {
             Self::Ubisoft => "ubisoft",
             Self::Ea => "ea",
             Self::Battlenet => "battlenet",
+            Self::Rockstar => "rockstar",
+            Self::Amazon => "amazon",
+            Self::Itch => "itch",
             Self::Manual => "manual",
         }
     }
@@ -49,10 +58,13 @@ impl Platform {
             Self::Steam => "Steam",
             Self::Epic => "Epic Games",
             Self::Gog => "GOG",
-            Self::Xbox => "Xbox / Microsoft Store",
+            Self::Xbox => "Xbox app / Microsoft Store",
             Self::Ubisoft => "Ubisoft Connect",
             Self::Ea => "EA app",
             Self::Battlenet => "Battle.net",
+            Self::Rockstar => "Rockstar Games Launcher",
+            Self::Amazon => "Amazon Games",
+            Self::Itch => "itch.io",
             Self::Manual => "Manual entry",
         }
     }

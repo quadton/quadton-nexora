@@ -47,7 +47,7 @@ function PlatformMatrix({ platforms }: { platforms: PlatformDescriptor[] }) {
                 <span className="matrix-platform">
                   {platform.displayName}
                   <span className={`badge ${platform.integrationStatus === "available" ? "badge-accent" : platform.integrationStatus === "local_only" ? "badge-plum" : "badge-neutral"}`}>
-                    {platform.integrationStatus === "available" ? "Available" : platform.integrationStatus === "local_only" ? "Local only" : "Planned"}
+                    {platform.integrationStatus === "available" ? "Available" : platform.integrationStatus === "local_only" ? "Installed games" : "Planned"}
                   </span>
                 </span>
               </th>
@@ -412,7 +412,7 @@ export function SettingsPage() {
             <div className="widget-head">
               <div>
                 <h2 className="panel-title" id="settings-platforms">Platform support</h2>
-                <p className="panel-sub">Each platform shows what it can and cannot do. A planned platform is never shown as working.</p>
+                <p className="panel-sub">Each platform shows what it can and cannot do. A store that only scans local installs shows as Installed games and is never shown as connected.</p>
               </div>
               <button type="button" className="section-link" onClick={() => navigate("library")}>
                 <RefreshCw size={14} aria-hidden="true" /> Scan games in Library
@@ -430,7 +430,7 @@ export function SettingsPage() {
                   <summary>
                     <span>{PLATFORM_LABELS[platform.platform]}</span>
                     <span className={`badge ${platform.integrationStatus === "available" ? "badge-accent" : platform.integrationStatus === "local_only" ? "badge-plum" : "badge-neutral"}`}>
-                      {platform.integrationStatus === "available" ? "Available" : platform.integrationStatus === "local_only" ? "Local detection" : "Planned"}
+                      {platform.integrationStatus === "available" ? "Available" : platform.integrationStatus === "local_only" ? "Installed games" : "Planned"}
                     </span>
                   </summary>
                   <p className="platform-detail-summary">{platform.summary}</p>

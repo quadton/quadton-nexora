@@ -70,7 +70,7 @@ export function AuthScreen({ bridge, mode, onDone, onCancel }: AuthScreenProps) 
           <ul className="auth-points">
             <li>
               <Layers size={17} aria-hidden="true" />
-              <span>One library across Steam, Epic Games, GOG, and games you add yourself.</span>
+              <span>One library across Steam, Epic Games, GOG, more stores, and games you add yourself.</span>
             </li>
             <li>
               <ShieldCheck size={17} aria-hidden="true" />

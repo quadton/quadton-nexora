@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A private desktop library for the games you already own.</strong><br>
-  Bring your Steam, Epic Games, GOG and manually added games into one calm library on your PC.
+  Bring your Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, Xbox app / Microsoft Store and manually added games into one calm library on your PC.
 </p>
 
 <p align="center">
@@ -28,7 +28,8 @@
 
 - **Local first.** Your library lives on your PC in a local database. Nexora works offline and needs no account to start.
 - **Steam games and playtime.** Use **Connect Steam** in the app to sign in through the real Steam page in a separate window. It reads your owned games and playtime, works with private profiles, and is read-only. Sign-in cookies are kept in Windows Credential Manager. The optional Steam Web API key path still works.
-- **Epic Games and GOG.** Nexora finds games installed on this PC from local files.
+- **More stores, installed games only.** Nexora also finds games installed on this PC from Epic Games, GOG, EA app (Origin), Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, and Xbox app / Microsoft Store. These stores scan local files only. Nexora never asks for a store password or account, and they are never shown as connected.
+- **Launch and playtime.** Launch installed games from any of these stores and track playtime with the process monitor.
 - **Playtime and sessions.** Launch games from your library, track each session, and see detected playtime.
 - **Backlog.** Keep a personal list of what you want to play and mark games as you go.
 - **Insights.** See your playtime, sessions and habits in one place.
@@ -36,6 +37,21 @@
 - **Extensions.** Run small sandboxed WebAssembly extensions with permissions you control.
 - **Optional account sync.** Sign in if you want to sync favorites, backlog, collections, profile settings and your theme. Local data stays the source of truth.
 - **Friends and activity.** Friends and shared activity are optional. Sharing is off by default, and you choose what is visible.
+
+## Store support
+
+| Store | Owned games | Installed games | Launch | Playtime |
+| --- | --- | --- | --- | --- |
+| Steam | Yes, full: optional official Web API key (or Connect Steam sign-in) | Local scan | Yes, `steam://` | Detected, plus official Steam playtime when connected |
+| Epic Games | No public API; installed games only | Local scan of launcher manifests | Yes, `com.epicgames.launcher://` or game file | Detected |
+| GOG | No public API; installed games only | Local scan of library folders | Yes, `goggalaxy://` or game file | Detected |
+| EA app (Origin) | No public API; installed games only | Local scan of EA and Origin game folders | Starts the main game file | Detected |
+| Ubisoft Connect | No public API; installed games only | Local scan of game folders and install manifests | `uplay://` link or game file | Detected |
+| Battle.net | No public API; installed games only | Local scan of the local launcher config | `battlenet://` link or game file | Detected |
+| Rockstar Games Launcher | No public API; installed games only | Local scan of Rockstar Games folders | Starts the main game file | Detected |
+| Amazon Games | No public API; installed games only | Local scan of library folders | Starts the main game file | Detected |
+| itch.io | No public API; installed games only | Local scan of itch app state and app folders | Starts the main game file | Detected |
+| Xbox app / Microsoft Store | No public API; installed games only | Local scan of XboxGames folders (protected store packages may not be visible) | Starts the main game file | Detected |
 
 ## What Nexora is not
 
@@ -59,7 +75,7 @@ Nexora is in **public Windows alpha**. The latest build is a pre-release for **W
 
 ```
 apps/desktop/          React 19 + TypeScript app, and the Tauri 2 shell in src-tauri/
-crates/nexora-core/    Rust local engine: SQLite library, Steam/Epic/GOG imports, playtime, sync, themes, extensions
+crates/nexora-core/    Rust local engine: SQLite library, store scanners, playtime, sync, themes, extensions
 services/cloud/        FastAPI + PostgreSQL API for optional accounts, sync, discovery and friends
 packages/themes/       Built-in theme files and their schema
 extensions/            Sample sandboxed extension (playtime-pulse)
@@ -132,7 +148,7 @@ cd services/cloud
 
 On Windows, use `.venv\Scripts\` instead of `.venv/bin/`, or follow [BUILD-WINDOWS.md](BUILD-WINDOWS.md). Settings use `NEXORA_`-prefixed environment variables; see `services/cloud/.env.example`.
 
-**Current checks:** 113 Rust core tests pass, 107 Vitest tests pass, and the cloud API test suite passes.
+**Current checks:** 122 Rust core tests pass, 107 Vitest tests pass, and the cloud API test suite passes.
 
 ## Documentation
 
