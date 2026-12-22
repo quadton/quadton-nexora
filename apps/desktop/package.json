@@ -1,7 +1,7 @@
 {
   "name": "@nexora/desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Quadton Nexora desktop client (Tauri 2 + React + TypeScript)",
   "type": "module",
   "scripts": {

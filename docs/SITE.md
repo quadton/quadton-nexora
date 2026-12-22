@@ -6,7 +6,7 @@ The official website is a pure static site in `site/`. It has no build step, no 
 
 ```
 site/
-  index.html                         Landing page: hero, download, features, alpha note, footer
+  index.html                         Landing page: hero, download, features, release note, footer
   terms.html                         Terms of Service (served at /terms)
   privacy.html                       Privacy Policy (served at /privacy)
   404.html                           Not-found page
@@ -59,7 +59,7 @@ The `og:image` tags use the relative path `/assets/og-image.png` because no prod
 
 ## Legal draft note
 
-`terms.html` and `privacy.html` are plain-language drafts written for this alpha, not legal advice. Review them before a public launch, especially these points:
+`terms.html` and `privacy.html` are plain-language drafts written for the 1.0 release, not legal advice. Review them as the service changes, especially these points:
 
 - **Terms:** the warranty and liability wording, and the "no account required / account security" wording, should fit the owner's jurisdiction and plans (for example, whether cloud accounts will stay free).
 - **Privacy:** confirm the storage locations named (Vercel for the API, Supabase for PostgreSQL), the statement that passwords are stored as one-way hashes, the data already stored for domain hosting (the owner is responsible for the Supabase and Vercel accounts), the deletion process (GitHub issue or Discord message only, no email published), and whether account deletion should also mention backups or retention periods.

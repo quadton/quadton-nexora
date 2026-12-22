@@ -485,7 +485,7 @@ function buildSnapshotFromState(state: DemoState, now: Date): AppSnapshot {
   const featured = games.find((game) => game.id === state.featuredGameId) ?? games.find((game) => game.id === "hollow-signal") ?? games[0];
 
   return {
-    appVersion: "0.1.0-preview",
+    appVersion: "1.0.0-preview",
     mode: "preview",
     account,
     games,

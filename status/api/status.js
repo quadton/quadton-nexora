@@ -139,9 +139,9 @@ async function checkDownloads() {
   let httpCode = res.statusCode;
   let durationMs = res.durationMs;
 
-  // GitHub's "latest" route skips pre-releases. Nexora is in alpha, so the
-  // latest release is a pre-release and "latest" answers 404. Fall back to
-  // the most recent published (not draft) release in the releases list.
+  // GitHub's "latest" route skips pre-releases. When the newest release is a
+  // pre-release, "latest" answers 404. Fall back to the most recent published
+  // (not draft) release in the releases list.
   if (!release) {
     const listRes = await request(RELEASES_LIST_URL, GITHUB_HEADERS);
     httpCode = listRes.statusCode;

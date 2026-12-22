@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/quadton/quadton-nexora/releases/tag/v0.1.0-alpha.1"><img src="https://img.shields.io/badge/Download-v0.1.0--alpha.1-60466F?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest alpha"></a>
+  <a href="https://github.com/quadton/quadton-nexora/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Download-v1.0.0-60466F?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest release"></a>
   <a href="https://quadton-nexora-site.vercel.app"><img src="https://img.shields.io/badge/Website-Visit-C5F36A?style=for-the-badge&logoColor=141419" alt="Website"></a>
   <a href="https://discord.gg/TWHdYB4tep"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/quadton/quadton-nexora/issues"><img src="https://img.shields.io/badge/Issues-Report%20a%20bug-6E6878?style=for-the-badge&logo=github&logoColor=white" alt="Issues"></a>
 </p>
 
 <p align="center">
-  <sub>Windows x64 alpha · Unsigned pre-release · MIT license</sub>
+  <sub>Windows x64 release 1.0.0 · Unsigned installer · MIT license</sub>
 </p>
 
-**Quick links:** [Download the latest alpha](https://github.com/quadton/quadton-nexora/releases/tag/v0.1.0-alpha.1) · [Website](https://quadton-nexora-site.vercel.app) · [Discord](https://discord.gg/TWHdYB4tep) · [Issues](https://github.com/quadton/quadton-nexora/issues)
+**Quick links:** [Download the latest release](https://github.com/quadton/quadton-nexora/releases/tag/v1.0.0) · [Website](https://quadton-nexora-site.vercel.app) · [Discord](https://discord.gg/TWHdYB4tep) · [Issues](https://github.com/quadton/quadton-nexora/issues)
 
 ---
 
@@ -63,9 +63,9 @@ Nexora is **not a storefront**. It does not sell games, copy games, bypass DRM, 
   <img src="assets/branding/readme/nexora-banner-plain.jpg" alt="Quadton Nexora feather logo with wordmark on a plain dark background" width="70%">
 </p>
 
-Nexora is in **public Windows alpha**. The latest build is a pre-release for **Windows x64**, built from `main` (`fea15923`).
+Nexora **1.0.0** is the first public release for **Windows x64**, built from `main`.
 
-- Installers (`.exe` and `.msi`) and `SHA256SUMS.txt` are on the [v0.1.0-alpha.1 release page](https://github.com/quadton/quadton-nexora/releases/tag/v0.1.0-alpha.1).
+- Installers (`.exe` and `.msi`) and `SHA256SUMS.txt` are on the [v1.0.0 release page](https://github.com/quadton/quadton-nexora/releases/tag/v1.0.0).
 - The installers are **not code-signed**, so Windows SmartScreen warns before you run them. Download only from the release page and check the SHA-256 hash if you want to be sure.
 - Nexora is **MIT licensed** and the source code is open. See [LICENSE](LICENSE).
 - Official website: [quadton-nexora-site.vercel.app](https://quadton-nexora-site.vercel.app)
@@ -148,7 +148,7 @@ cd services/cloud
 
 On Windows, use `.venv\Scripts\` instead of `.venv/bin/`, or follow [BUILD-WINDOWS.md](BUILD-WINDOWS.md). Settings use `NEXORA_`-prefixed environment variables; see `services/cloud/.env.example`.
 
-**Current checks:** 126 Rust core tests pass, 110 Vitest tests pass, and the cloud API test suite passes.
+**Current checks:** 126 Rust core tests pass, 62 cloud API tests pass, and 110 Vitest tests pass.
 
 ## Documentation
 

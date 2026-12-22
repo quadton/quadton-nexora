@@ -8,14 +8,18 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: windows-build-release
+  cancel-in-progress: false
+
 jobs:
   windows-build:
     name: Windows installers
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      RELEASE_TAG: v0.1.0-alpha.1
-      RELEASE_NAME: Quadton Nexora v0.1.0-alpha.1
+      RELEASE_TAG: v1.0.0
+      RELEASE_NAME: Quadton Nexora v1.0.0
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -110,23 +114,31 @@ jobs:
           $tag = $env:RELEASE_TAG
           $title = $env:RELEASE_NAME
           $notes = @(
-            'Quadton Nexora v0.1.0-alpha.1 - alpha preview'
+            'Quadton Nexora v1.0.0'
             ''
-            'This is an early alpha preview of the Quadton Nexora Windows desktop app.'
+            'Quadton Nexora brings the games you already own into one calm library on your Windows PC.'
             ''
-            'In this build:'
-            '- Optional profile picture and banner: pick an image in Settings, crop it in the app, and it is saved to your cloud profile and kept for offline use.'
-            '- Key-free first launch: the app opens to your local library with no account and no Steam key. An account and a Steam key are optional.'
-            '- Signing in connects to the live cloud API at https://quadton-nexora-api.vercel.app (HTTPS). Cloud sync and friends are optional.'
+            'What the app does:'
+            '- Finds games already installed on your PC from 10 stores: Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, and Xbox app / Microsoft Store.'
+            '- Shows real game names and cover art. When a game has no cover image, the app draws a simple placeholder.'
+            '- Starts installed games through the store that owns them, or from the game file, and tracks play time for you.'
+            '- Works offline with no account and no Steam key. An account and a Steam key are optional.'
+            '- Optional extras: backlog, insights, themes, extensions, profile, cloud sync, friends and sharing. Sharing is off by default.'
             ''
-            '- Alpha preview: features may be incomplete and change without notice.'
-            '- Unsigned installers: Windows SmartScreen will warn when you run them. Choose "More info" > "Run anyway" only if you trust this source.'
-            '- Windows x64 only (x86_64-pc-windows-msvc).'
-            '- The app works offline with a local SQLite database. Cloud sync is optional.'
+            'What is new since v0.1.0-alpha.1:'
+            '- All 10 stores are supported: Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games Launcher, Amazon Games, itch.io, and Xbox app / Microsoft Store.'
+            '- Steam names and cover art are fixed for every connection path. Games show their real names and covers instead of a placeholder.'
+            '- A clear placeholder image appears when a game has no cover, so every game still looks right.'
+            '- The first launch shows installed games from all 10 stores, with launch and play time detection.'
+            ''
+            'Notes:'
+            '- The installers are not signed. Windows SmartScreen will warn you when you run them. Choose "More info" > "Run anyway" only if you trust this source.'
+            '- Windows x64 only.'
+            '- Your library, play time and game launching work without internet. The cloud is optional.'
             ''
             'Files:'
             '- MSI installer (*.msi)'
-            '- NSIS setup installer (*-setup.exe)'
+            '- Setup installer (*-setup.exe)'
             '- SHA256SUMS.txt (SHA-256 checksums of both installers)'
             ''
             'Verify a download in PowerShell:'
@@ -149,7 +161,7 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           if ($exists) {
             Write-Host "Release $tag already exists. Updating it."
-            gh release edit $tag --title $title --prerelease --notes-file "release/RELEASE_NOTES.md"
+            gh release edit $tag --title $title --prerelease=false --notes-file "release/RELEASE_NOTES.md"
             if ($LASTEXITCODE -ne 0) { throw "Failed to update release $tag." }
             $oldAssets = @(gh release view $tag --json assets --jq ".assets[].name")
             if ($LASTEXITCODE -ne 0) { throw "Failed to list assets for release $tag." }
@@ -164,7 +176,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Failed to upload assets to release $tag." }
           } else {
             Write-Host "Release $tag does not exist. Creating it."
-            gh release create $tag @assets --title $title --prerelease --notes-file "release/RELEASE_NOTES.md" --target "$env:GITHUB_SHA"
+            gh release create $tag @assets --title $title --prerelease=false --notes-file "release/RELEASE_NOTES.md" --target "$env:GITHUB_SHA"
             if ($LASTEXITCODE -ne 0) { throw "Failed to create release $tag." }
           }
           Write-Host "Release $tag is ready:"

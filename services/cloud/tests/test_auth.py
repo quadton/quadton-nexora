@@ -122,3 +122,4 @@ def test_health_checks_database(client):
     assert response.status_code == 200
     assert response.json()["database"] == "reachable"
     assert response.json()["status"] == "ok"
+    assert response.json()["version"] == "1.0.0"

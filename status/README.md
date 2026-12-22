@@ -33,7 +33,7 @@ npx vercel dev
 
 1. **Cloud sync** — `GET https://quadton-nexora-api.vercel.app/api/v1/health`. Up when the reply is 200 and the JSON has `"database": "reachable"`.
 2. **Website** — `GET https://quadton-nexora-site.vercel.app/`. Up on 200.
-3. **Downloads** — `GET https://api.github.com/repos/quadton/quadton-nexora/releases/latest`. Up on 200 with at least one `.exe` asset. GitHub's `latest` route skips pre-releases, and Nexora is in alpha, so when `latest` gives no release the function falls back to the most recent non-draft release in `releases?per_page=3`. The reply includes the tag and the asset names and sizes.
+3. **Downloads** — `GET https://api.github.com/repos/quadton/quadton-nexora/releases/latest`. Up on 200 with at least one `.exe` asset. GitHub's `latest` route skips pre-releases, so when `latest` gives no release the function falls back to the most recent non-draft release in `releases?per_page=3`. The reply includes the tag and the asset names and sizes.
 
 A check is `up` when it works, `slow` when it works but took more than 3 seconds, and `down` otherwise. The result is kept in memory for 30 seconds, so refreshing does not hammer the upstream services. Each response sends `Cache-Control: no-store`.
 

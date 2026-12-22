@@ -74,8 +74,8 @@ npm run tauri build
 
 Expected output (Cargo uses the workspace root `target` folder because `apps\desktop\src-tauri` is a member of the root Cargo workspace):
 
-- `target\release\bundle\msi\Quadton Nexora_0.1.0_x64_en-US.msi`
-- `target\release\bundle\nsis\Quadton Nexora_0.1.0_x64-setup.exe`
+- `target\release\bundle\msi\Quadton Nexora_1.0.0_x64_en-US.msi`
+- `target\release\bundle\nsis\Quadton Nexora_1.0.0_x64-setup.exe`
 - `target\release\nexora-desktop.exe` (portable executable built by Cargo)
 
 Release builds bake in the API URL **at build time** from the `NEXORA_CLOUD_URL` environment variable. Set it to your `https://` API URL before `npm run tauri build`:
