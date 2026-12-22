@@ -604,21 +604,10 @@ pub fn parse_appdetails(body: &str) -> BTreeMap<u32, AppDetails> {
     out
 }
 
-/// Builds a Steam CDN header image URL from a store batch item's asset description.
-fn store_browse_asset_header_url(item: &Value) -> Option<String> {
-    let assets = item.get("assets")?;
-    let format = assets.get("asset_url_format").and_then(Value::as_str)?.trim();
-    let header = assets.get("header").and_then(Value::as_str)?.trim();
-    if !format.starts_with("steam/") || !format.contains("${FILENAME}") {
-        return None;
-    }
-    if header.is_empty() || header.contains("..") || header.contains("://") || header.contains('\\') {
-        return None;
-    }
-    Some(format!("{CDN_ROOT}/{}", format.replace("${FILENAME}", header)))
-}
-
 /// Parses the public store batch response. Failed, hidden, or unnamed entries are skipped.
+/// Every named store app uses the simple public CDN header path for its cover. The hashed asset
+/// path in the store reply lives under a different host and an earlier release built a 404 URL
+/// from it, so it is not used.
 pub fn parse_store_browse_items(body: &str) -> BTreeMap<u32, AppDetails> {
     let mut out = BTreeMap::new();
     let Ok(value) = serde_json::from_str::<Value>(body) else {
@@ -653,8 +642,13 @@ pub fn parse_store_browse_items(body: &str) -> BTreeMap<u32, AppDetails> {
         let Some(name) = item.get("name").and_then(Value::as_str).map(str::trim).filter(|name| !name.is_empty()) else {
             continue;
         };
-        let header_image = store_browse_asset_header_url(item).filter(|url| url.starts_with("https://"));
-        out.insert(appid, AppDetails { name: name.to_string(), header_image });
+        out.insert(
+            appid,
+            AppDetails {
+                name: name.to_string(),
+                header_image: Some(steam_cdn_header_url(appid)),
+            },
+        );
     }
     out
 }
@@ -681,10 +675,31 @@ pub fn steam_cdn_header_url(appid: u32) -> String {
     format!("{CDN_HEADER_BASE}/{appid}/header.jpg")
 }
 
+/// True when a saved Steam cover URL is missing, a legacy tiny icon, or the broken hashed CDN
+/// path that earlier versions built from the store reply (for example
+/// `https://cdn.cloudflare.steamstatic.com/steam/apps/730/<hash>/header.jpg`).
+pub fn needs_steam_cover(appid: u32, cover_url: Option<&str>) -> bool {
+    let Some(url) = cover_url.map(str::trim).filter(|url| !url.is_empty()) else {
+        return true;
+    };
+    if !url.starts_with("https://") {
+        return true;
+    }
+    if url.starts_with(ICON_BASE) {
+        return true;
+    }
+    let prefix = format!("{CDN_HEADER_BASE}/{appid}/");
+    if let Some(rest) = url.strip_prefix(&prefix) {
+        let path = rest.split('?').next().unwrap_or(rest);
+        return path != "header.jpg";
+    }
+    false
+}
+
 /// True for saved placeholder names such as `Steam 730`, `Steam app 730`, or `Steam game`.
 pub fn is_placeholder_title(appid: u32, title: &str) -> bool {
     let lower = title.trim().to_ascii_lowercase();
-    if lower == STEAM_FALLBACK_TITLE.to_ascii_lowercase() {
+    if lower == STEAM_FALLBACK_TITLE.to_ascii_lowercase() || lower == "steam app" {
         return true;
     }
     for prefix in ["steam app", "steam"] {
@@ -1280,7 +1295,10 @@ mod tests {
         let parsed = parse_store_browse_items(browse);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[&730].name, "Counter-Strike 2");
-        assert_eq!(parsed[&730].header_image, None);
+        assert_eq!(
+            parsed[&730].header_image.as_deref(),
+            Some(steam_cdn_header_url(730).as_str())
+        );
     }
 
     #[test]
@@ -1318,10 +1336,14 @@ mod tests {
         assert_eq!(parsed[&730].name, "Counter-Strike 2");
         assert_eq!(
             parsed[&730].header_image.as_deref(),
-            Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/162664aa5da85f418105350c5d67ca565f6c3713/header.jpg?t=1793054556")
+            Some(steam_cdn_header_url(730).as_str())
         );
         assert_eq!(parsed[&440].name, "Team Fortress 2");
-        assert_eq!(parsed[&440].header_image, None);
+        assert_eq!(
+            parsed[&440].header_image.as_deref(),
+            Some(steam_cdn_header_url(440).as_str()),
+            "every named store item uses the simple public header path"
+        );
         assert!(parse_store_browse_items("not json").is_empty());
     }
 
@@ -1561,7 +1583,7 @@ mod tests {
         assert_eq!(fetched.owned[2].playtime_minutes, Some(0));
         assert_eq!(
             fetched.owned[2].cover_url.as_deref(),
-            Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/h/header.jpg?t=1")
+            Some(steam_cdn_header_url(730).as_str())
         );
         assert!(fetched.warnings.is_empty());
 
@@ -1758,10 +1780,7 @@ mod tests {
         assert!(report.warnings.is_empty());
         let games = library.list_games(&Default::default()).unwrap();
         let cs2 = games.iter().find(|game| game.title == "Counter-Strike 2").unwrap();
-        assert_eq!(
-            cs2.cover_url.as_deref(),
-            Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/h/header.jpg?t=1")
-        );
+        assert_eq!(cs2.cover_url.as_deref(), Some(steam_cdn_header_url(730).as_str()));
         let tf2 = games.iter().find(|game| game.title == "Team Fortress 2").unwrap();
         assert_eq!(tf2.cover_url.as_deref(), Some(steam_cdn_header_url(440).as_str()));
         assert!(library.steam_metadata_targets().unwrap().is_empty(), "a resolved library makes no targets");
@@ -1770,6 +1789,65 @@ mod tests {
         let second = repair_steam_metadata(&library, &service, now).unwrap();
         assert_eq!(second, SteamMetadataReport::default());
         assert_eq!(browser.seen.lock().unwrap().len(), 1, "a clean library makes no requests");
+    }
+
+    #[test]
+    fn saved_steam_cover_urls_are_checked_for_legacy_and_broken_cdn_paths() {
+        assert!(needs_steam_cover(730, None));
+        assert!(needs_steam_cover(730, Some("  ")));
+        assert!(needs_steam_cover(730, Some("http://cdn.example/730.jpg")));
+        assert!(needs_steam_cover(
+            730,
+            Some("https://media.steampowered.com/steamcommunity/public/images/apps/730/icon.jpg")
+        ));
+        assert!(
+            needs_steam_cover(730, Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/162664aa/header.jpg?t=1")),
+            "the old hashed asset path returns 404 and must be repaired"
+        );
+        assert!(!needs_steam_cover(730, Some(&steam_cdn_header_url(730))));
+        assert!(!needs_steam_cover(730, Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg?t=1")));
+        assert!(!needs_steam_cover(
+            730,
+            Some("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/header.jpg?t=1")
+        ));
+        assert_eq!(steam_cdn_header_url(730), "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg");
+    }
+
+    #[test]
+    fn repair_replaces_a_broken_hashed_cdn_cover_without_extra_requests() {
+        let db = Database::open_in_memory().unwrap();
+        let library = Library::new(db.clone());
+        let now = DateTime::parse_from_rfc3339("2026-12-20T12:00:00Z").unwrap().with_timezone(&Utc);
+        library
+            .apply_verified_ownership(
+                Platform::Steam,
+                "76561198000000001",
+                "Nova",
+                STEAM_WEB_SESSION_METHOD,
+                &[OwnedGame {
+                    platform_game_id: "730".into(),
+                    title: "Counter-Strike 2".into(),
+                    playtime_minutes: Some(0),
+                    cover_url: Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/162664aa/header.jpg?t=1".into()),
+                }],
+                now,
+            )
+            .unwrap();
+        let targets = library.steam_metadata_targets().unwrap();
+        assert_eq!(targets.len(), 1);
+        assert!(!targets[0].needs_name);
+        assert!(targets[0].needs_cover);
+        let browser = FakeBrowser::new(Vec::new());
+        let service = SteamWebService::with_http(Arc::new(browser.clone()));
+        let report = repair_steam_metadata(&library, &service, now).unwrap();
+        assert_eq!(report.checked, 1);
+        assert_eq!(report.updated, 1);
+        assert_eq!(report.remaining, 0);
+        assert!(report.warnings.is_empty());
+        assert!(browser.seen.lock().unwrap().is_empty(), "a known name needs no store request");
+        let games = library.list_games(&Default::default()).unwrap();
+        assert_eq!(games[0].cover_url.as_deref(), Some(steam_cdn_header_url(730).as_str()));
+        assert!(library.steam_metadata_targets().unwrap().is_empty());
     }
 
     #[test]

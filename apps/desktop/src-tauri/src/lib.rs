@@ -516,13 +516,11 @@ fn refresh_steam_web(state: State<'_, AppState>) -> CoreResult<SteamWebSyncRepor
     }
 }
 
-/// One read-only public lookup for saved Steam games with a placeholder title or no artwork.
-/// Runs only when the library loads and Steam is connected. No cookies are sent.
+/// One read-only public lookup for saved Steam games with a placeholder title or missing artwork.
+/// Runs at most once when the library loads. Public store data only: no cookies are sent and no
+/// Steam sign-in or key is needed.
 #[tauri::command(async)]
 fn repair_steam_metadata(state: State<'_, AppState>) -> CoreResult<SteamMetadataReport> {
-    if state.steam_session_vault.load()?.is_none() {
-        return Ok(SteamMetadataReport::default());
-    }
     state.core.repair_steam_metadata(Utc::now())
 }
 

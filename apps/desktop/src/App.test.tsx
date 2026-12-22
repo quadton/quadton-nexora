@@ -37,6 +37,34 @@ describe("first launch without an account or Steam key", () => {
     }
   });
 
+  it("asks for one Steam metadata repair for a local Steam game without a cover", async () => {
+    const base = await baseSnapshot({ mode: "desktop", account: null, platformAccounts: [] });
+    const sample = base.games[0];
+    const snapshot = await baseSnapshot({
+      mode: "desktop",
+      account: null,
+      platformAccounts: [],
+      games: [
+        {
+          ...sample,
+          title: "Portal 2",
+          coverUrl: null,
+          ownershipVerified: false,
+          installed: true,
+          platforms: [{ platform: "steam", ownershipVerified: false, installed: true }],
+        },
+      ],
+    });
+    const bridge = fakeBridge(snapshot);
+    render(
+      <AppProvider bridge={bridge}>
+        <Root />
+      </AppProvider>,
+    );
+    const repair = (bridge as unknown as { repairSteamMetadata: ReturnType<typeof vi.fn> }).repairSteamMetadata;
+    await waitFor(() => expect(repair).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps cloud sign-in optional from Settings with a way back", async () => {
     const user = userEvent.setup();
     window.location.hash = "#/settings";

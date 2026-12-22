@@ -9,6 +9,7 @@ use crate::adapters::vdf;
 use crate::adapters::{DiscoveryContext, OwnedGame, OwnershipCredentials, PlatformAdapter};
 use crate::error::{NexoraError, Result};
 use crate::http::HttpClient;
+use crate::steam_web::{steam_cdn_header_url, STEAM_FALLBACK_TITLE};
 use crate::models::{
     CapabilityLevel, CapabilityMatrix, DetectedInstallation, DiscoveredGame, Platform, PlatformDescriptor,
 };
@@ -225,7 +226,7 @@ impl PlatformAdapter for SteamAdapter {
                             install_path: install_dir.to_string_lossy().to_string(),
                             executable_path: executable,
                             launch_uri: Some(format!("steam://rungameid/{app_id}")),
-                            label: format!("Steam app {app_id}"),
+                            label: "Steam installation".into(),
                         }),
                     });
                 }
@@ -279,20 +280,26 @@ impl PlatformAdapter for SteamAdapter {
         };
         let mut owned = Vec::with_capacity(games.len());
         for game in games {
-            let Some(app_id) = game.get("appid").and_then(Value::as_u64) else {
+            let Some(app_id) = game
+                .get("appid")
+                .and_then(Value::as_u64)
+                .and_then(|id| u32::try_from(id).ok())
+            else {
                 continue;
             };
             let title = game
                 .get("name")
                 .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
                 .map(str::to_owned)
-                .unwrap_or_else(|| format!("Steam app {app_id}"));
+                .unwrap_or_else(|| STEAM_FALLBACK_TITLE.to_string());
             let playtime_minutes = game.get("playtime_forever").and_then(Value::as_i64);
             owned.push(OwnedGame {
                 platform_game_id: app_id.to_string(),
                 title,
                 playtime_minutes,
-                cover_url: None,
+                cover_url: Some(steam_cdn_header_url(app_id)),
             });
         }
         Ok(owned)
@@ -373,6 +380,8 @@ mod tests {
         let install = games[0].installation.as_ref().unwrap();
         assert!(install.executable_path.as_deref().unwrap().ends_with("tf_2.exe"));
         assert_eq!(install.launch_uri.as_deref(), Some("steam://rungameid/440"));
+        assert_eq!(install.label, "Steam installation");
+        assert!(!install.label.contains("440"), "installation labels never show raw app IDs");
         assert_eq!(adapter.descriptor().capabilities.installation_detection.level, CapabilityLevel::Supported);
         assert_eq!(adapter.descriptor().capabilities.ownership_verification.level, CapabilityLevel::RequiresCredentials);
     }
@@ -399,7 +408,8 @@ mod tests {
         let http = Arc::new(FakeHttp {
             response: json!({ "response": { "games": [
                 { "appid": 440, "name": "Team Fortress 2", "playtime_forever": 321 },
-                { "appid": 620, "name": "Portal 2" }
+                { "appid": 620, "name": "Portal 2" },
+                { "appid": 578080, "playtime_forever": 12 }
             ] } }),
             seen: Mutex::new(vec![]),
         });
@@ -407,8 +417,12 @@ mod tests {
         let owned = adapter
             .fetch_owned(&OwnershipCredentials { account_id: "76561198000000000".into(), api_key: "SECRET".into() })
             .unwrap();
-        assert_eq!(owned.len(), 2);
+        assert_eq!(owned.len(), 3);
         assert_eq!(owned[0].playtime_minutes, Some(321));
+        assert_eq!(owned[0].cover_url.as_deref(), Some(steam_cdn_header_url(440).as_str()));
+        assert_eq!(owned[2].title, STEAM_FALLBACK_TITLE, "a missing name never shows a raw app ID");
+        assert!(!owned[2].title.contains("578080"));
+        assert_eq!(owned[2].cover_url.as_deref(), Some(steam_cdn_header_url(578080).as_str()));
         let seen = http.seen.lock().unwrap();
         assert!(seen[0].starts_with("https://api.steampowered.test/IPlayerService/GetOwnedGames/v1/"));
         assert!(seen[0].contains("include_appinfo=1"));

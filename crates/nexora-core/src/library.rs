@@ -12,7 +12,7 @@ use crate::models::{
     normalize_title, rfc3339, BacklogStatus, Collection, DiscoveredGame, GameDetail, GameSummary, Installation,
     LaunchMethod, LaunchProfile, LibraryFilter, Platform, PlatformPresence, Tag,
 };
-use crate::steam_web::{is_placeholder_title, ICON_BASE, STEAM_FALLBACK_TITLE};
+use crate::steam_web::{is_placeholder_title, needs_steam_cover, STEAM_FALLBACK_TITLE};
 use crate::sync;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -329,11 +329,7 @@ impl Library {
             .filter_map(|(id, title, cover_url)| {
                 let appid = id.trim().parse::<u32>().ok()?;
                 let needs_name = is_placeholder_title(appid, &title);
-                let needs_cover = cover_url
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|url| !url.is_empty())
-                    .is_none_or(|url| url.starts_with(ICON_BASE));
+                let needs_cover = needs_steam_cover(appid, cover_url.as_deref());
                 (needs_name || needs_cover).then_some(SteamMetadataTarget {
                     appid,
                     title,
@@ -387,8 +383,7 @@ impl Library {
             }
             if let Some(new_cover) = update.cover_url.as_deref().map(str::trim).filter(|url| url.starts_with("https://")) {
                 let current = cover_url.as_deref().map(str::trim).filter(|url| !url.is_empty());
-                let cover_missing = current.is_none() || current.is_some_and(|url| url.starts_with(ICON_BASE));
-                if cover_missing && current != Some(new_cover) {
+                if needs_steam_cover(update.appid, cover_url.as_deref()) && current != Some(new_cover) {
                     tx.execute(
                         "UPDATE games SET cover_url = ?1, updated_at = ?2 WHERE id = ?3",
                         params![new_cover, timestamp, game_id],
@@ -849,6 +844,26 @@ fn import_one(conn: &Connection, game: &DiscoveredGame, now: DateTime<Utc>) -> R
         }
     };
 
+    if !created && game.platform == Platform::Steam {
+        // A name read from the local manifest is better than a saved Steam placeholder title.
+        if let Ok(appid) = game.platform_game_id.trim().parse::<u32>() {
+            if !is_placeholder_title(appid, &game.title) {
+                let stored_title: Option<String> = conn
+                    .query_row("SELECT canonical_title FROM games WHERE id = ?1", [&game_id], |row| row.get(0))
+                    .optional()?;
+                if stored_title
+                    .as_deref()
+                    .is_some_and(|title| is_placeholder_title(appid, title))
+                {
+                    conn.execute(
+                        "UPDATE games SET canonical_title = ?1, sort_title = ?2, updated_at = ?3 WHERE id = ?4",
+                        params![game.title.trim(), normalize_title(&game.title), timestamp, game_id],
+                    )?;
+                }
+            }
+        }
+    }
+
     if !created {
         // Fill only missing metadata; never overwrite richer data with sparse adapter output.
         conn.execute(
@@ -1173,6 +1188,35 @@ mod tests {
         let accounts = library.platform_accounts().unwrap();
         assert_eq!(accounts[0]["connectionState"], "revoked");
         assert!(library.set_platform_connection_state(Platform::Steam, "bogus", now).is_err());
+    }
+
+    #[test]
+    fn local_scan_replaces_a_steam_placeholder_title_with_the_manifest_name() {
+        let (_, library, now) = service();
+        library
+            .apply_verified_ownership(
+                Platform::Steam,
+                "76561198000000000",
+                "Player",
+                "steam_web_api_get_owned_games",
+                &[OwnedGame {
+                    platform_game_id: "440".into(),
+                    title: "Steam app 440".into(),
+                    playtime_minutes: Some(0),
+                    cover_url: None,
+                }],
+                now,
+            )
+            .unwrap();
+        assert_eq!(library.list_games(&LibraryFilter::default()).unwrap()[0].title, "Steam app 440");
+        library
+            .import_discovery(&[discovered(Platform::Steam, "440", "Team Fortress 2", Some("/games/tf2"))], now)
+            .unwrap();
+        let games = library.list_games(&LibraryFilter::default()).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].title, "Team Fortress 2");
+        assert!(games[0].installed);
+        assert!(library.steam_metadata_targets().unwrap().iter().all(|target| !target.needs_name));
     }
 
     #[test]

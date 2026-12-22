@@ -32,12 +32,17 @@ describe("GameArtwork", () => {
     expect(screen.getByRole("img")).toHaveAccessibleName("Cover artwork for Fallback");
   });
 
-  it("shows an https cover image instead of generated art", () => {
-    render(<GameArtwork artKey="paper-kingdoms" title="Counter-Strike 2" coverUrl="https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg" />);
+  it("shows an https cover image over the generated art", () => {
+    const { container } = render(<GameArtwork artKey="paper-kingdoms" title="Counter-Strike 2" coverUrl="https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg" />);
     const image = screen.getByRole("img", { name: "Cover artwork for Counter-Strike 2" });
     expect(image.tagName).toBe("IMG");
     expect(image).toHaveAttribute("src", "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg");
     expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    // The SVG stays underneath so a slow, blocked, or failed image never leaves an empty box.
+    const fallback = container.querySelector(".game-artwork-fallback svg");
+    expect(fallback).not.toBeNull();
+    expect(fallback).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
   });
 
   it("falls back to generated art when a cover image fails to load", () => {

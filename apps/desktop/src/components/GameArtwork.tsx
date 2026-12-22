@@ -21,7 +21,7 @@ function safeCoverUrl(value: string | null | undefined): string | null {
  * assets, and crisp at any density. Each key has its own composition so covers stay
  * recognizable in the grid, hero, backlog, and insights views.
  */
-function GameArtworkSvg({ artKey, accentColor, title, className }: GameArtworkProps) {
+function GameArtworkSvg({ artKey, accentColor, title, className, decorative }: GameArtworkProps & { decorative?: boolean }) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, "");
   const id = (name: string) => `${uid}-${name}`;
@@ -630,8 +630,9 @@ function GameArtworkSvg({ artKey, accentColor, title, className }: GameArtworkPr
       viewBox="0 0 400 500"
       preserveAspectRatio="xMidYMid slice"
       className={className}
-      role="img"
-      aria-label={`Cover artwork for ${title}`}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : `Cover artwork for ${title}`}
+      aria-hidden={decorative ? "true" : undefined}
       style={{ display: "block", width: "100%", height: "100%" }}
       data-accent={accent}
       focusable="false"
@@ -644,23 +645,29 @@ function GameArtworkSvg({ artKey, accentColor, title, className }: GameArtworkPr
 function GameArtworkInner({ coverUrl, ...props }: GameArtworkProps) {
   const cover = safeCoverUrl(coverUrl);
   const [failedCover, setFailedCover] = useState<string | null>(null);
-  if (cover && failedCover !== cover) {
-    return (
-      <img
-        className={props.className}
-        src={cover}
-        alt=""
-        role="img"
-        aria-label={`Cover artwork for ${props.title}`}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setFailedCover(cover)}
-        style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }}
-      />
-    );
-  }
-  return <GameArtworkSvg {...props} />;
+  const showCover = Boolean(cover) && failedCover !== cover;
+  // The generated art always sits under the cover image. If the image is slow, blocked, or
+  // fails to load, the card still shows a picture instead of an empty box.
+  return (
+    <span className={`game-artwork${props.className ? ` ${props.className}` : ""}`}>
+      <span className="game-artwork-fallback">
+        <GameArtworkSvg {...props} decorative={showCover} />
+      </span>
+      {showCover && cover ? (
+        <img
+          className="game-artwork-image"
+          src={cover}
+          alt=""
+          role="img"
+          aria-label={`Cover artwork for ${props.title}`}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedCover(cover)}
+        />
+      ) : null}
+    </span>
+  );
 }
 
 export const GameArtwork = memo(GameArtworkInner);

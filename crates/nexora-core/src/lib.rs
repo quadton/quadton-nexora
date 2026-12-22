@@ -144,6 +144,12 @@ impl NexoraCore {
             &owned,
             now,
         )?;
+        if platform == Platform::Steam {
+            // The public store lookup fills real names for apps the Web API left unnamed and a
+            // header cover for any game that still has none. Best effort: offline keeps the safe
+            // fallback title, and every owned game already has a CDN cover URL from the adapter.
+            let _ = repair_steam_metadata(&self.library, &self.steam_web, now);
+        }
         Ok(OwnershipReport { platform, verified_owned: owned.len(), newly_linked })
     }
 
@@ -258,6 +264,75 @@ mod tests {
         assert_eq!(games.len(), 1, "owned data links to the installed game instead of duplicating it");
         assert!(games[0].installed);
         assert!(games[0].ownership_verified);
+    }
+
+    #[test]
+    fn steam_key_ownership_sync_fills_missing_names_and_cover_art() {
+        struct SteamApiHttp {
+            payload: serde_json::Value,
+        }
+        impl crate::http::HttpClient for SteamApiHttp {
+            fn get_json(
+                &self,
+                _url: &str,
+                _headers: &std::collections::BTreeMap<String, String>,
+            ) -> Result<serde_json::Value> {
+                Ok(self.payload.clone())
+            }
+            fn post_json(
+                &self,
+                _url: &str,
+                _headers: &std::collections::BTreeMap<String, String>,
+                _body: &serde_json::Value,
+            ) -> Result<serde_json::Value> {
+                unreachable!("Steam ownership uses GET")
+            }
+        }
+        struct StoreBrowseBrowser;
+        impl crate::steam_web::BrowserHttp for StoreBrowseBrowser {
+            fn get(
+                &self,
+                url: &str,
+                _headers: &std::collections::BTreeMap<String, String>,
+            ) -> Result<crate::steam_web::HttpReply> {
+                let body = if url.starts_with(crate::steam_web::APPSTORES_BROWSE_BASE) {
+                    r#"{"response":{"store_items":[{"appid":578080,"success":1,"name":"PUBG: BATTLEGROUNDS"}]}}"#.to_string()
+                } else {
+                    String::new()
+                };
+                Ok(crate::steam_web::HttpReply { status: 200, location: None, body })
+            }
+        }
+        let mut core = NexoraCore::in_memory(DiscoveryContext {
+            home_dir: PathBuf::from("/nonexistent"),
+            env: BTreeMap::new(),
+            extra_roots: vec![],
+        })
+        .unwrap();
+        let http: Arc<dyn crate::http::HttpClient> = Arc::new(SteamApiHttp {
+            payload: serde_json::json!({"response":{"games":[
+                {"appid":440,"name":"Team Fortress 2","playtime_forever":12},
+                {"appid":578080,"playtime_forever":3}
+            ]}}),
+        });
+        core.adapters = Arc::new(AdapterRegistry::with_http(http));
+        core.steam_web = SteamWebService::with_http(Arc::new(StoreBrowseBrowser));
+        let report = core
+            .sync_platform_ownership(
+                Platform::Steam,
+                &OwnershipCredentials { account_id: "76561198000000000".into(), api_key: "test-key".into() },
+                "Steam account",
+                Utc::now(),
+            )
+            .unwrap();
+        assert_eq!(report.verified_owned, 2);
+        let games = core.library.list_games(&Default::default()).unwrap();
+        assert_eq!(games.len(), 2);
+        let tf2 = games.iter().find(|game| game.title == "Team Fortress 2").unwrap();
+        assert_eq!(tf2.cover_url.as_deref(), Some(crate::steam_web::steam_cdn_header_url(440).as_str()));
+        let pubg = games.iter().find(|game| game.title == "PUBG: BATTLEGROUNDS").unwrap();
+        assert_eq!(pubg.cover_url.as_deref(), Some(crate::steam_web::steam_cdn_header_url(578080).as_str()));
+        assert!(games.iter().all(|game| !game.title.contains("578080")), "no raw app IDs in titles");
     }
 
     #[test]

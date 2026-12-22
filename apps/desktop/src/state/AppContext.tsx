@@ -222,15 +222,13 @@ export function AppProvider({ children, bridge: injectedBridge }: AppProviderPro
     };
   }, [bridge, snapshot]);
 
-  // On desktop, repair saved Steam games that still show a placeholder title or no artwork.
-  // One read-only public lookup per library load, only when Steam is connected and data is missing.
+  // On desktop, repair saved Steam games that still show a placeholder title or no usable artwork.
+  // One read-only public lookup per library load for Steam games found on this PC or linked to a
+  // Steam account. No cookies, no sign-in, and no timer: covers alone need no network request.
   const steamRepairDone = useRef(false);
   useEffect(() => {
     if (!snapshot || snapshot.mode !== "desktop" || steamRepairDone.current) return;
-    const steamConnected = snapshot.platformAccounts.some(
-      (account) => account.platform === "steam" && account.connectionState === "connected",
-    );
-    if (!steamConnected || !snapshot.games.some(gameNeedsSteamMetadata)) return;
+    if (!snapshot.games.some(gameNeedsSteamMetadata)) return;
     steamRepairDone.current = true;
     const repair = async () => {
       try {
