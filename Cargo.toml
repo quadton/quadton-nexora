@@ -6,7 +6,7 @@ members = ["crates/nexora-core", "apps/desktop/src-tauri"]
 version = "1.0.0"
 edition = "2021"
 rust-version = "1.85"
-license = "Apache-2.0"
+license = "MIT"
 
 [workspace.dependencies]
 chrono = { version = "0.4.42", features = ["serde"] }
